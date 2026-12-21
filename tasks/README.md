@@ -25,12 +25,13 @@
 
 | ファイル | 内容 | 種別 / 優先度 | ステータス | 最終照合 |
 |---|---|---|---|---|
-| [image-cache-stale-on-overwrite.md](image-cache-stale-on-overwrite.md) | 上書きした画像ファイルを古い絵のまま照合する（キャッシュがパスだけをキーにしている） | 不具合 / 低 | 提案 | 2026-12-21 |
+| （無し） | | | | |
 
 ## 一覧（done/）
 
 | ファイル | 内容 | 結果 | 完了日 |
 |---|---|---|---|
+| [image-cache-stale-on-overwrite.md](done/image-cache-stale-on-overwrite.md) | 上書きした画像ファイルを古い絵のまま照合する（キャッシュがパスだけをキーにしている） | 見送り。主な用途は `Region.snapshot()` で代替 | 2026-12-21 |
 | [region-snapshot-compare.md](done/region-snapshot-compare.md) | 領域のキャプチャ同士が一致するかを調べる API | 案 A: `Region.snapshot()` / `changed()` / `wait_change(ms)`（261fd13）。案 C は `image-cache-stale-on-overwrite.md` へ | 2026-12-21 |
 | [save-path-redesign.md](done/save-path-redesign.md) | スクリプトの相対パス（`save()`・`import`・CLI の診断）を base 基準に統一 | 案 A を実装（3e4665b）。英語版ガイドも反映済み。残: リリースノート | 2026-12-21 |
 | [scale-hint-artifact-coupling.md](done/scale-hint-artifact-coupling.md) | スケールヒントが診断ファイルの書き込み成功に依存していた | 切り離して常に計算（4a9db94） | 2026-12-21 |
