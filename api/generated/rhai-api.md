@@ -78,6 +78,21 @@ existing script. `sha256:` is additionally reserved for content-addressed image
 references. A Windows drive letter is a single character and is therefore
 never mistaken for a prefix.
 
+## Files and paths
+
+Every relative path in a script resolves against the script's **base
+directory**, never the process working directory: image locators,
+`region.save(path)`, and `import "name" as m;` (which loads `name.rhai`). An
+absolute path is used as-is. The base is chosen by the host: the CLI uses the
+directory the script file is in (for `mekiki eval`, the current directory), the
+MCP server uses `--base`, and the IDE uses the folder of the open script, or
+the Documents folder for an unsaved one.
+
+When a search fails, diagnostic images are written and their paths appended to
+the error. The CLI and the MCP server write them to `<base>/.mekiki/artifacts`;
+the IDE writes them to `%TEMP%/mekiki-artifacts` so that the folder being edited
+is not touched.
+
 ## Input and key names
 
 Global input does not identify or activate a window. Prefer window or target
@@ -458,7 +473,12 @@ The counterpart of typing: reads an edit box or similar control via UI Automatio
 
 Capture this region and save it as a PNG.
 
-For evidence and debugging. A relative path resolves against the process working directory.
+For evidence and debugging. A relative path resolves against the script's base directory, not the process working directory; missing folders are created. An absolute path is used as-is.
+
+**Errors**
+
+- A drive-relative path (`C:x.png`) or root-relative path (`\x.png`) is an error; give a full path or one relative to the script.
+- A write failure is an error that names the resolved path.
 
 ### `grow(pixels: int) -> Region`
 

@@ -21,8 +21,8 @@ export default {
     "toolbar.preview": "Preview Match",
     "toolbar.preview.hint":
       "Show where the selected image matches on the desktop (Ctrl+P)",
-    "toolbar.baseDir": "Working Directory",
-    "toolbar.baseDir.hint": "Working Directory",
+    "toolbar.baseDir": "Base Folder",
+    "toolbar.baseDir.hint": "Where relative paths in the script (images, save, import) resolve from",
     "toolbar.settings.hint": "Settings",
 
     // --- Settings ---

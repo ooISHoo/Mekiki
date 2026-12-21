@@ -1101,9 +1101,12 @@
       ],
       "returns": "unit",
       "summary": "Capture this region and save it as a PNG.",
-      "details": "For evidence and debugging. A relative path resolves against the process working directory.",
+      "details": "For evidence and debugging. A relative path resolves against the script's base directory, not the process working directory; missing folders are created. An absolute path is used as-is.",
       "constraints": [],
-      "errors": [],
+      "errors": [
+        "A drive-relative path (`C:x.png`) or root-relative path (`\\x.png`) is an error; give a full path or one relative to the script.",
+        "A write failure is an error that names the resolved path."
+      ],
       "examples": []
     },
     {

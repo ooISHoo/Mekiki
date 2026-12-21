@@ -22,8 +22,8 @@ export default {
     "toolbar.stepNext.hint": "次の行へ (F10)",
     "toolbar.preview": "マッチ確認",
     "toolbar.preview.hint": "選んだ画像がデスクトップのどこにマッチするかプレビュー (Ctrl+P)",
-    "toolbar.baseDir": "作業ディレクトリ",
-    "toolbar.baseDir.hint": "作業ディレクトリ",
+    "toolbar.baseDir": "基点フォルダ",
+    "toolbar.baseDir.hint": "スクリプトの相対パス（画像・save・import）の基点",
     "toolbar.settings.hint": "設定",
 
     // --- 設定 ---

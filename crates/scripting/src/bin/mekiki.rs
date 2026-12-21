@@ -10,6 +10,7 @@
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
+use mekiki_core::Settings;
 use mekiki_scripting::{ScriptHost, assets::AssetStore};
 
 fn main() -> ExitCode {
@@ -65,8 +66,10 @@ Usage:
   mekiki windows               list windows
   mekiki --version             print the version
 
-A script's base directory is where the script file lives. Images are referenced
-relative to it, or as sha256:... .",
+A script's base directory is where the script file lives (for eval, the current
+directory). Every relative path in a script is resolved from it: images,
+region.save(...) and import. Failure diagnostics go to <base>\\.mekiki\\artifacts.
+Images can also be referenced as sha256:... .",
         version = mekiki_core::VERSION
     );
 }
@@ -76,28 +79,57 @@ fn run_script(path: Option<&String>) -> Result<(), String> {
     if !path.is_file() {
         return Err(format!("{} does not exist", path.display()));
     }
-
-    // The base is the script's directory. Depending on the working directory
-    // instead would make images resolve or not depending on where it was
-    // launched from.
-    let base = path
-        .parent()
-        .filter(|p| !p.as_os_str().is_empty())
-        .map(Path::to_path_buf)
-        .unwrap_or_else(|| PathBuf::from("."));
-
-    let host = ScriptHost::new(&base).map_err(|e| e.to_string())?;
+    let base = script_base(&path)?;
+    let host = host_at(&base)?;
     host.run_file(&path).map_err(|e| format!("{e}"))
 }
 
 fn eval_expr(expr: Option<&String>) -> Result<(), String> {
     let expr = expr.ok_or("specify the expression to evaluate")?;
-    let host = ScriptHost::new(".").map_err(|e| e.to_string())?;
+    // An expression has no file, so its base is where it was typed.
+    let base = std::path::absolute(".").map_err(|e| format!("cannot resolve '.': {e}"))?;
+    let host = host_at(&base)?;
     let value = host
         .eval::<rhai::Dynamic>(expr)
         .map_err(|e| format!("{e}"))?;
     println!("{value}");
     Ok(())
+}
+
+/// The base directory of a script: the directory the file is in, as an
+/// absolute path.
+///
+/// Depending on the working directory instead would make images resolve, and
+/// output land, differently depending on where the script was launched from.
+/// It is made absolute so that every path the run reports (a missing image,
+/// a failed save, the diagnostic files) can be opened from anywhere.
+/// `std::path::absolute` rather than `canonicalize`: no `\\?\` prefix in
+/// messages, and no surprise from links.
+fn script_base(script: &Path) -> Result<PathBuf, String> {
+    let script = std::path::absolute(script)
+        .map_err(|e| format!("cannot resolve {}: {e}", script.display()))?;
+    script
+        .parent()
+        .map(Path::to_path_buf)
+        .ok_or_else(|| format!("{} has no parent directory", script.display()))
+}
+
+/// A script host for the CLI.
+///
+/// Failure diagnostics go under the base, as for the MCP server, so they sit
+/// next to the script that produced them and under the same `.mekiki` folder
+/// as the image store (which `.gitignore` files usually already exclude).
+/// The core default, a `mekiki-artifacts` folder in the working directory, is
+/// for library users who have no script base.
+fn host_at(base: &Path) -> Result<ScriptHost, String> {
+    ScriptHost::with_settings(base, cli_settings(base)).map_err(|e| e.to_string())
+}
+
+fn cli_settings(base: &Path) -> Settings {
+    Settings {
+        artifact_dir: Some(base.join(".mekiki").join("artifacts")),
+        ..Default::default()
+    }
 }
 
 fn import_assets(paths: &[String]) -> Result<(), String> {
@@ -192,4 +224,40 @@ fn truncate(s: &str, max: usize) -> String {
         return s.to_string();
     }
     s.chars().take(max.saturating_sub(1)).collect::<String>() + "…"
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_bare_script_name_is_based_in_the_working_directory_as_an_absolute_path() {
+        let base = script_base(Path::new("demo.rhai")).unwrap();
+        assert!(base.is_absolute(), "{}", base.display());
+        assert_eq!(base, std::env::current_dir().unwrap());
+    }
+
+    #[test]
+    fn a_script_in_a_subdirectory_is_based_there() {
+        let base = script_base(Path::new("sub/dir/demo.rhai")).unwrap();
+        assert_eq!(
+            base,
+            std::env::current_dir().unwrap().join("sub").join("dir")
+        );
+    }
+
+    #[test]
+    fn the_base_has_no_verbatim_prefix() {
+        let base = script_base(Path::new("demo.rhai")).unwrap();
+        assert!(!base.display().to_string().starts_with(r"\\?\"));
+    }
+
+    #[test]
+    fn failure_diagnostics_go_under_the_base() {
+        let base = Path::new(r"D:\work\scripts");
+        assert_eq!(
+            cli_settings(base).artifact_dir,
+            Some(base.join(".mekiki").join("artifacts"))
+        );
+    }
 }

@@ -365,7 +365,9 @@ file:
 - **Windows only.** Windows 11, multiple displays possible.
 - **The base directory** is set by the server's `--base`. Scripts, image
   assets and the handover log live there. `save_script` writes there; it takes a
-  plain file name and refuses anything containing a path.
+  plain file name and refuses anything containing a path. Inside a script every
+  relative path resolves against it too: `region.save("shots/p1.png")` lands in
+  `<base>\shots\p1.png`, and failure diagnostics in `<base>\.mekiki\artifacts`.
 - **A human can stop everything with Shift+Alt+C.** If your script stops
   unexpectedly and `run_script` reports it as interrupted, that is probably what
   happened — the desktop may be mid-task. The combination is not registered in

@@ -21,7 +21,7 @@ mekiki-mcp --base <directory> [options]
 
 | Option | Meaning |
 |---|---|
-| `--base <directory>` | Required location for scripts, captured assets, and the handover log. |
+| `--base <directory>` | Required location for scripts, captured assets, and the handover log. Relative paths inside `run_script` scripts (images, `region.save`, `import`) resolve against it, and failure diagnostics are written to `.mekiki/artifacts` under it. |
 | `--scope <window-spec>` | Default scope for observation and locator tools. It does not supply a raw-input destination. |
 | `--observe` | Refuse all desktop-changing operations. |
 | `--takeover` | Bypass the desktop lease for an explicitly approved diagnostic session. |

@@ -20,7 +20,7 @@ pub mod scan;
 pub mod step;
 
 use std::cell::RefCell;
-use std::path::Path;
+use std::path::{Component, Path, PathBuf};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
@@ -70,9 +70,18 @@ impl ScriptHost {
     ///
     /// This is useful when a caller needs to supply a prepared Mekiki engine or
     /// asset store, including test doubles.
+    ///
+    /// `import "lib" as m;` loads `lib.rhai` from the asset store's base, like
+    /// every other relative path in a script (see [`resolve_from_base`]).
+    /// Rhai's default resolver falls back to the process working directory,
+    /// because hosts run scripts as source strings with no file attached.
     pub fn from_runtime(runtime: Runtime) -> Self {
+        let base = runtime.assets.base().to_path_buf();
         let runtime = Rc::new(RefCell::new(runtime));
         let mut engine = Engine::new();
+        engine.set_module_resolver(rhai::module_resolvers::FileModuleResolver::new_with_path(
+            base,
+        ));
         register(&mut engine, &runtime);
         Self { engine, runtime }
     }
@@ -219,6 +228,40 @@ impl ScriptHost {
             .ok()
             .map(|cell| cell.into_inner().mekiki)
     }
+}
+
+/// Resolve a path a script names against its base directory.
+///
+/// **A relative path in a script means "next to the script", for reading and
+/// writing alike.** Images were always resolved this way; files the script
+/// writes followed the process working directory, so the same script wrote to
+/// different places depending on where it was launched from — under MCP, a
+/// directory the agent cannot even see. An absolute path is used as-is.
+///
+/// Windows has two kinds of path that are neither: drive-relative (`C:x.png`,
+/// the current directory of drive C) and root-relative (`\x.png`, the root of
+/// whatever drive is current). Joining either onto the base silently replaces
+/// part of it, so both are refused rather than guessed at.
+pub fn resolve_from_base(base: &Path, path: &str) -> Result<PathBuf, String> {
+    let p = Path::new(path);
+    if p.as_os_str().is_empty() {
+        return Err("the path is empty".to_string());
+    }
+    if p.is_absolute() {
+        return Ok(p.to_path_buf());
+    }
+    let has_prefix = matches!(p.components().next(), Some(Component::Prefix(_)));
+    if has_prefix || p.has_root() {
+        return Err(format!(
+            "'{path}' is relative to a drive's current directory or root; \
+             use a full path such as C:\\dir\\file.png, or a path relative to the script"
+        ));
+    }
+    // Push component by component so the result uses one separator; `join`
+    // would keep the script's `/` and report `C:\base\shots/p001.png`.
+    let mut resolved = base.to_path_buf();
+    resolved.extend(p.components());
+    Ok(resolved)
 }
 
 /// Register the Mekiki API with a Rhai engine.
@@ -622,13 +665,25 @@ fn register_region(engine: &mut Engine) {
     engine.register_fn(
         "save",
         |r: &mut ScriptRegion, path: &str| -> RhaiResult<()> {
+            let target = {
+                let rt = r.rt.borrow();
+                resolve_from_base(rt.assets.base(), path).map_err(api::runtime_error)?
+            };
             let frame =
                 r.rt.borrow_mut()
                     .mekiki
                     .capture_region(r.region)
                     .map_err(api::from_core)?;
-            mekiki_core::artifacts::save_frame(&frame, Path::new(path))
-                .map_err(|e| api::runtime_error(format!("cannot save '{path}': {e}")))
+            let cannot = |e: &dyn std::fmt::Display| {
+                api::runtime_error(format!(
+                    "cannot save '{path}' (resolved to {}): {e}",
+                    target.display()
+                ))
+            };
+            if let Some(parent) = target.parent().filter(|p| !p.as_os_str().is_empty()) {
+                std::fs::create_dir_all(parent).map_err(|e| cannot(&e))?;
+            }
+            mekiki_core::artifacts::save_frame(&frame, &target).map_err(|e| cannot(&e))
         },
     );
 

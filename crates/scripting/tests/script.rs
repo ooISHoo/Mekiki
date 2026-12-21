@@ -1064,3 +1064,76 @@ fn not_found_message_names_the_scale_that_would_pass() {
     assert!(msg.contains(".scale(2.00)"), "{msg}");
     assert!(msg.contains("candidates.txt"), "{msg}");
 }
+
+// ---------------------------------------------------------------------------
+// Relative paths resolve from the base, not the working directory
+// ---------------------------------------------------------------------------
+//
+// The fixture's base is a temp directory, and `cargo test` runs with the crate
+// directory as its working directory, so the two always differ. That checks
+// independence from the working directory without `set_current_dir`, which is
+// process-wide and would race the other tests.
+
+#[test]
+fn save_writes_a_relative_path_under_the_base_and_creates_its_folders() {
+    let f = fixture(Canvas::new(64, 48), &[]);
+    f.host.run(r#"screen().save("shots/p001.png");"#).unwrap();
+
+    let written = f.dir.join("shots").join("p001.png");
+    let png = image::open(&written).unwrap_or_else(|e| panic!("{}: {e}", written.display()));
+    assert_eq!((png.width(), png.height()), (64, 48));
+    assert!(!std::path::Path::new("shots/p001.png").exists());
+}
+
+#[test]
+fn save_uses_an_absolute_path_as_is() {
+    let f = fixture(Canvas::new(32, 32), &[]);
+    let elsewhere = std::env::temp_dir().join(format!(
+        "mekiki-save-elsewhere-{}",
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
+    let target = elsewhere.join("abs.png");
+    let script = format!("screen().save({:?});", target.display().to_string());
+    f.host.run(&script).unwrap();
+
+    assert!(target.is_file());
+    assert!(!f.dir.join("abs.png").exists());
+}
+
+#[test]
+fn save_refuses_drive_relative_and_root_relative_paths() {
+    let f = fixture(Canvas::new(32, 32), &[]);
+    for path in ["C:x.png", r"\x.png"] {
+        let script = format!("screen().save({path:?});");
+        let msg = f.host.run(&script).unwrap_err().to_string();
+        assert!(msg.contains("full path"), "{path}: {msg}");
+    }
+}
+
+#[test]
+fn a_failed_save_names_where_it_tried_to_write() {
+    let f = fixture(Canvas::new(32, 32), &[]);
+    // A file where a folder is needed makes the write fail.
+    std::fs::write(f.dir.join("blocker"), b"").unwrap();
+    let msg = f
+        .host
+        .run(r#"screen().save("blocker/x.png");"#)
+        .unwrap_err()
+        .to_string();
+    let expected = f.dir.join("blocker").join("x.png");
+    assert!(msg.contains(&expected.display().to_string()), "{msg}");
+}
+
+#[test]
+fn import_loads_a_module_from_the_base() {
+    let f = fixture(Canvas::new(32, 32), &[]);
+    std::fs::write(f.dir.join("helpers.rhai"), "fn answer() { 42 }").unwrap();
+    let value = f
+        .host
+        .eval::<i64>(r#"import "helpers" as h; h::answer()"#)
+        .unwrap();
+    assert_eq!(value, 42);
+}
