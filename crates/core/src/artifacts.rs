@@ -76,6 +76,68 @@ impl std::fmt::Display for FailureArtifacts {
     }
 }
 
+/// The suffixes of the files one failure writes, after `{stem}-{epoch_ms}`.
+const FAILURE_SUFFIXES: [&str; 4] = [
+    "-screen.png",
+    "-heatmap.png",
+    "-annotated.png",
+    "-candidates.txt",
+];
+
+/// The `{stem}-{epoch_ms}` prefix and the timestamp of a file one failure
+/// wrote, or `None` for any other file.
+fn failure_group(file_name: &str) -> Option<(&str, u128)> {
+    let group = FAILURE_SUFFIXES
+        .iter()
+        .find_map(|suffix| file_name.strip_suffix(suffix))?;
+    let (_, stamp) = group.rsplit_once('-')?;
+    if stamp.is_empty() || !stamp.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    Some((group, stamp.parse().ok()?))
+}
+
+/// Delete the files of all but the newest `keep` failures in `dir`.
+///
+/// A failure is the group of files sharing a `{stem}-{epoch_ms}` prefix;
+/// groups are ordered by that timestamp. Files that do not have a name Mekiki
+/// writes are left alone, whatever else the user keeps in the folder.
+/// Errors are logged and otherwise ignored: pruning must never turn into the
+/// failure that gets reported.
+pub(crate) fn prune(dir: &Path, keep: usize) {
+    let entries = match std::fs::read_dir(dir) {
+        Ok(e) => e,
+        Err(e) => {
+            log::warn!("cannot list {} for pruning: {e}", dir.display());
+            return;
+        }
+    };
+    let mut groups: std::collections::BTreeMap<(u128, String), Vec<PathBuf>> =
+        std::collections::BTreeMap::new();
+    for entry in entries.flatten() {
+        let name = entry.file_name();
+        let Some(name) = name.to_str() else { continue };
+        let Some((group, stamp)) = failure_group(name) else {
+            continue;
+        };
+        if !entry.file_type().is_ok_and(|t| t.is_file()) {
+            continue;
+        }
+        groups
+            .entry((stamp, group.to_string()))
+            .or_default()
+            .push(entry.path());
+    }
+    let excess = groups.len().saturating_sub(keep);
+    for (_, files) in groups.into_iter().take(excess) {
+        for file in files {
+            if let Err(e) = std::fs::remove_file(&file) {
+                log::warn!("cannot delete old diagnostic {}: {e}", file.display());
+            }
+        }
+    }
+}
+
 /// Save a BGRA frame as an RGBA PNG.
 pub fn save_frame(frame: &Frame, path: &Path) -> std::io::Result<()> {
     let mut rgba = Vec::with_capacity(frame.bgra.len());
@@ -271,5 +333,56 @@ mod tests {
         // Drawing a rectangle that overflows the image must not panic.
         draw_rect(&mut buf, -5, -5, 20, 20, [255, 0, 0, 255]);
         draw_rect(&mut buf, 8, 8, 20, 20, [255, 0, 0, 255]);
+    }
+
+    #[test]
+    fn failure_groups_are_recognised_by_name() {
+        assert_eq!(
+            failure_group("ok_png-1700000000123-screen.png"),
+            Some(("ok_png-1700000000123", 1_700_000_000_123))
+        );
+        assert_eq!(
+            failure_group("ocr_a-b-42-candidates.txt"),
+            Some(("ocr_a-b-42", 42))
+        );
+        assert_eq!(failure_group("notes.txt"), None);
+        assert_eq!(failure_group("shot-screen.png"), None);
+        assert_eq!(failure_group("x-12a-heatmap.png"), None);
+    }
+
+    #[test]
+    fn prune_keeps_the_newest_failures_and_nothing_else_is_touched() {
+        let dir = std::env::temp_dir().join(format!(
+            "mekiki-prune-test-{}",
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        for stamp in [100, 300, 200, 500, 400] {
+            for suffix in FAILURE_SUFFIXES {
+                std::fs::write(dir.join(format!("t-{stamp}{suffix}")), b"").unwrap();
+            }
+        }
+        std::fs::write(dir.join("user-notes.txt"), b"keep me").unwrap();
+        std::fs::write(dir.join("evidence.png"), b"keep me").unwrap();
+
+        prune(&dir, 2);
+
+        let mut left: Vec<String> = std::fs::read_dir(&dir)
+            .unwrap()
+            .map(|e| e.unwrap().file_name().into_string().unwrap())
+            .collect();
+        left.sort();
+        let mut expected = vec!["evidence.png".to_string(), "user-notes.txt".to_string()];
+        for stamp in [400, 500] {
+            for suffix in FAILURE_SUFFIXES {
+                expected.push(format!("t-{stamp}{suffix}"));
+            }
+        }
+        expected.sort();
+        assert_eq!(left, expected);
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 }

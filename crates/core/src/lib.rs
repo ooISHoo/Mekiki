@@ -103,6 +103,14 @@ pub struct Settings {
     pub artifact_dir: Option<PathBuf>,
     /// The maximum number of candidates recorded in an artifact.
     pub artifact_candidates: usize,
+    /// How many failures' diagnostic files to keep in `artifact_dir`. After
+    /// each failure, the files of older failures beyond this count are
+    /// deleted. `0` keeps everything.
+    ///
+    /// Only files with the names Mekiki writes are touched. Each failure is
+    /// up to four files and a 4K screen capture is tens of megabytes, and the
+    /// captures hold whatever was on screen, so they should not pile up.
+    pub artifact_keep: usize,
     /// The interval between press and release for a click.
     ///
     /// At 0, some applications drop the click.
@@ -174,6 +182,7 @@ impl Default for Settings {
             match_order: MatchOrder::ReadingOrder,
             artifact_dir: Some(PathBuf::from("mekiki-artifacts")),
             artifact_candidates: 5,
+            artifact_keep: 50,
             click_hold: Duration::from_millis(20),
             double_click_interval: Duration::from_millis(60),
             move_settle: Duration::from_millis(30),
@@ -1183,6 +1192,11 @@ impl Mekiki {
             log::warn!("cannot write {}: {e}", screen.display());
             return None;
         }
+        // This failure is the newest, so it survives the pruning even though
+        // the rest of its files are written below.
+        if self.settings.artifact_keep > 0 {
+            artifacts::prune(&dir, self.settings.artifact_keep);
+        }
 
         // A text target has no notion of a score map, so only the capture is
         // kept and no heat map is produced.
@@ -1315,6 +1329,7 @@ mod tests {
     #[test]
     fn default_settings() {
         let s = Settings::default();
+        assert_eq!(s.artifact_keep, 50);
         assert_eq!(s.min_similarity, 0.7);
         assert_eq!(s.auto_wait_timeout, Duration::from_secs(3));
         // The double-click interval must be shorter than the OS double-click

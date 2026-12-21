@@ -91,7 +91,8 @@ the Documents folder for an unsaved one.
 When a search fails, diagnostic images are written and their paths appended to
 the error. The CLI and the MCP server write them to `<base>/.mekiki/artifacts`;
 the IDE writes them to `%TEMP%/mekiki-artifacts` so that the folder being edited
-is not touched.
+is not touched. Only the files of the latest 50 failures are kept; older ones
+are deleted after each failure. Other files in that folder are never touched.
 
 ## Input and key names
 

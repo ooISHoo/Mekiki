@@ -120,7 +120,13 @@ failing.
 
 Failures report the required score, best observed score, scope, and elapsed
 time. Pixel failures may also produce a captured screen, heatmap, annotated
-image, and candidate list.
+image, and candidate list. Image failures name another display scale at which
+the template would have passed, whether or not those files are written.
+
+A search whose miss is an answer (`find_all`, `exists`) is not a failure and
+writes nothing. The artifact directory keeps the files of the newest
+`Settings::artifact_keep` failures (50 by default) and deletes older ones after
+each failure; files with other names are never touched.
 
 Captured templates can be addressed by content hash. A `sha256:` reference is
 stable when files are moved or renamed and allows the asset store to deduplicate
