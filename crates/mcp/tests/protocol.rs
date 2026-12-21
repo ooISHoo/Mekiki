@@ -529,11 +529,58 @@ fn save_script_writes_under_the_base_directory() {
         "save_script",
         serde_json::json!({ "name": "demo", "source": "print(\"hi\");" }),
     );
-    assert!(Server::text_of(&saved).contains("saved to"), "{saved}");
+    let text = Server::text_of(&saved);
+    assert!(text.contains("saved to"), "{saved}");
+    // The path is for people and other tools to copy: the base as given, not
+    // the verbatim `\\?\` form `canonicalize` produces on Windows.
+    assert!(!text.contains(r"\\?\"), "{text}");
+    assert!(
+        text.contains(&base.join("demo.rhai").display().to_string()),
+        "{text}"
+    );
 
     let written =
         std::fs::read_to_string(base.join("demo.rhai")).expect("the file was not written");
     assert_eq!(written, "print(\"hi\");");
+}
+
+/// Error messages name paths under the base too, and those get copied as
+/// much as success messages do.
+#[test]
+fn note_errors_show_the_base_without_a_verbatim_prefix() {
+    let base = temp_base("notes-unreadable");
+    // A directory where the log file should be: reading it fails.
+    std::fs::create_dir_all(base.join(".mekiki").join("handover.jsonl")).unwrap();
+    let mut server = Server::start(&base, &[]);
+
+    let listed = server.call_tool("note_list", serde_json::json!({}));
+    let message = listed["error"]["message"]
+        .as_str()
+        .unwrap_or_else(|| panic!("reading a directory should have failed: {listed}"));
+    assert!(message.contains(&base.display().to_string()), "{message}");
+    assert!(!message.contains(r"\\?\"), "{message}");
+}
+
+/// A base that cannot be created stops the server before it serves anything,
+/// with a message saying which directory and why.
+#[test]
+fn an_uncreatable_base_fails_startup_cleanly() {
+    let base = temp_base("uncreatable");
+    std::fs::create_dir_all(&base).unwrap();
+    let file = base.join("a-file");
+    std::fs::write(&file, "").unwrap();
+
+    let output = Command::new(server_binary())
+        .arg("--base")
+        .arg(file.join("sub"))
+        .arg("--no-tray")
+        .stdin(Stdio::null())
+        .output()
+        .expect("cannot start the server");
+    assert_eq!(output.status.code(), Some(2), "{output:?}");
+    assert!(output.stdout.is_empty(), "{output:?}");
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("cannot create"), "{stderr}");
 }
 
 /// `save_script` exists so hosts without file tools can leave a deliverable.

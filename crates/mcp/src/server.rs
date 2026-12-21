@@ -1655,7 +1655,7 @@ mod tests {
     #[cfg(windows)]
     fn a_drive_relative_name_would_have_replaced_the_base() {
         // Documents why `:` is refused: this is what `script_path` would do.
-        let base = std::path::Path::new(r"\\?\D:\base");
+        let base = std::path::Path::new(r"D:\base");
         assert_ne!(base.join("C:evil.rhai").parent(), Some(base));
         assert_eq!(base.join("demo.rhai").parent(), Some(base));
     }

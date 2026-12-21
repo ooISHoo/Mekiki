@@ -98,8 +98,9 @@ pub fn mode_line(info: &TrayInfo) -> String {
 
 /// The base directory as a person would type it.
 ///
-/// `--base` is canonicalized, which on Windows yields the verbatim `\\?\`
-/// form. That is right for the file system and wrong for a menu.
+/// The server resolves `--base` with `std::path::absolute`, which adds no
+/// verbatim `\\?\` prefix but keeps one typed into `--base` itself. That form
+/// is fine for the file system and wrong for a menu.
 pub fn base_display(info: &TrayInfo) -> String {
     let shown = info.base.display().to_string();
     match shown.strip_prefix("\\\\?\\UNC\\") {

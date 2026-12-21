@@ -307,8 +307,13 @@ impl Options {
         let base = base.ok_or("--base is required")?;
         std::fs::create_dir_all(&base)
             .map_err(|e| format!("cannot create {}: {e}", base.display()))?;
-        let base = base
-            .canonicalize()
+        // `absolute`, not `canonicalize`: on Windows the latter yields the
+        // verbatim `\\?\D:\…` form, and every path the server reports (saved
+        // scripts, diagnostic files, note errors) would carry it into text that
+        // people and other tools copy. `absolute` still folds `.` and `..`, and
+        // std handles long paths itself, so nothing needs the verbatim form.
+        // Nothing compares the base with a canonicalized path.
+        let base = std::path::absolute(&base)
             .map_err(|e| format!("cannot resolve {}: {e}", base.display()))?;
 
         Ok(Some(Options {
