@@ -1374,3 +1374,123 @@ fn move_to_stop_does_not_snap_to_target() {
     assert!(x > 0, "must have moved at least a little: x={x}");
     stopper.join().unwrap();
 }
+
+// ---------------------------------------------------------------------------
+// Snapshot comparison
+// ---------------------------------------------------------------------------
+
+/// An engine over a scripted frame sequence, plus the capture counter.
+fn snapshot_engine(frames: Vec<Canvas>) -> (Mekiki, Arc<Mutex<usize>>) {
+    let width = frames[0].width;
+    let height = frames[0].height;
+    let capture = ScriptedCapture::new(width, height, frames.into_iter().map(|c| c.bgra).collect());
+    let calls = capture.calls.clone();
+    let mut settings = Settings::default();
+    settings.artifact_dir = None;
+    settings.wait_scan_interval = Duration::from_millis(2);
+    settings.actionability.stable_interval = Duration::from_millis(1);
+    let m = Mekiki::with_backends(
+        Box::new(capture),
+        Box::new(RecordingInput::default()),
+        Matcher::cpu(),
+        settings,
+    );
+    (m, calls)
+}
+
+/// `Canvas::new(100, 100)` with `pixels` pixels near the origin inverted.
+fn with_changed_pixels(pixels: u32) -> Canvas {
+    let mut c = Canvas::new(100, 100);
+    for p in 0..pixels {
+        let i = (p * 4) as usize;
+        for ch in 0..3 {
+            c.bgra[i + ch] = 255 - c.bgra[i + ch];
+        }
+    }
+    c
+}
+
+fn page(seed: u32) -> Canvas {
+    let mut c = Canvas::new(100, 100);
+    c.stamp(10, 10, 60, seed);
+    c
+}
+
+#[test]
+fn an_unchanged_area_is_not_reported_as_changed() {
+    let (mut m, _) = snapshot_engine(vec![Canvas::new(100, 100)]);
+    let snap = m.snapshot(screen(&m)).unwrap();
+    assert!(!m.changed_since(&snap).unwrap());
+    assert!(!m.wait_change(&snap, Duration::from_millis(30)).unwrap());
+}
+
+#[test]
+fn a_handful_of_changed_pixels_is_not_a_change() {
+    // 2 of 10,000 pixels: below the 0.05% change-detection ratio, as a caret
+    // blinking would be.
+    let (mut m, _) = snapshot_engine(vec![Canvas::new(100, 100), with_changed_pixels(2)]);
+    let snap = m.snapshot(screen(&m)).unwrap();
+    assert!(!m.changed_since(&snap).unwrap());
+}
+
+#[test]
+fn a_new_page_is_a_change() {
+    let (mut m, _) = snapshot_engine(vec![page(1), page(2)]);
+    let snap = m.snapshot(screen(&m)).unwrap();
+    assert!(m.changed_since(&snap).unwrap());
+}
+
+#[test]
+fn wait_change_waits_for_the_change_and_then_for_it_to_settle() {
+    // snapshot, two unchanged polls, then an animation (2, 3, 4) that settles
+    // on 4. Settling needs one repeat of 4, so the wait ends on the 7th capture.
+    let (mut m, calls) = snapshot_engine(vec![
+        page(1),
+        page(1),
+        page(1),
+        page(2),
+        page(3),
+        page(4),
+        page(4),
+        page(5),
+    ]);
+    let snap = m.snapshot(screen(&m)).unwrap();
+    assert!(m.wait_change(&snap, Duration::from_secs(5)).unwrap());
+    assert_eq!(
+        *calls.lock().unwrap(),
+        7,
+        "returned before the area settled"
+    );
+}
+
+#[test]
+fn wait_change_reports_a_change_even_if_the_area_never_settles() {
+    let frames: Vec<Canvas> = (1..400).map(page).collect();
+    let (mut m, _) = snapshot_engine(frames);
+    let snap = m.snapshot(screen(&m)).unwrap();
+    assert!(m.wait_change(&snap, Duration::from_millis(50)).unwrap());
+}
+
+#[test]
+fn wait_change_compares_the_snapshot_rectangle_only() {
+    // The page changes outside the 20x20 corner the snapshot was taken of.
+    let (mut m, _) = snapshot_engine(vec![page(1), page(2)]);
+    let corner = Region::new(Rect::new(80, 80, 20, 20), 0);
+    let snap = m.snapshot(corner).unwrap();
+    assert_eq!(snap.region().rect, Rect::new(80, 80, 20, 20));
+    assert!(!m.wait_change(&snap, Duration::from_millis(30)).unwrap());
+}
+
+#[test]
+fn a_stop_request_ends_wait_change() {
+    let (mut m, _) = snapshot_engine(vec![Canvas::new(100, 100)]);
+    let snap = m.snapshot(screen(&m)).unwrap();
+    let interrupt = mekiki_core::Interrupt::new();
+    m.set_interrupt(interrupt.clone());
+    interrupt.stop();
+    let result = m.wait_change(&snap, Duration::from_secs(10));
+    assert!(
+        matches!(result, Err(mekiki_core::Error::Interrupted)),
+        "{result:?}"
+    );
+}

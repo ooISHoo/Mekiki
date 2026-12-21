@@ -109,6 +109,10 @@ fn catalog_matches_registration_owner_types() {
             "Match",
             registered_names(registration_function(&lib, "register_match")),
         ),
+        (
+            "Snapshot",
+            registered_names(registration_function(&lib, "register_snapshot")),
+        ),
         ("Expect", expect),
         (
             "WindowExpect",

@@ -28,8 +28,8 @@ use mekiki_core::{Interrupt, Mekiki, Settings};
 use rhai::{Array, Dynamic, Engine, EvalAltResult};
 
 use api::{
-    Kind, Runtime, ScriptExpect, ScriptMatch, ScriptRegion, ScriptTarget, ScriptWindowExpect,
-    Shared,
+    Kind, Runtime, ScriptExpect, ScriptMatch, ScriptRegion, ScriptSnapshot, ScriptTarget,
+    ScriptWindowExpect, Shared,
 };
 
 type RhaiResult<T> = std::result::Result<T, Box<EvalAltResult>>;
@@ -295,6 +295,7 @@ fn register(engine: &mut Engine, rt: &Shared) {
         .register_type_with_name::<ScriptRegion>("Region")
         .register_type_with_name::<ScriptTarget>("Target")
         .register_type_with_name::<ScriptMatch>("Match")
+        .register_type_with_name::<ScriptSnapshot>("Snapshot")
         .register_type_with_name::<ScriptExpect>("Expect")
         .register_type_with_name::<ScriptWindowExpect>("WindowExpect");
 
@@ -303,6 +304,7 @@ fn register(engine: &mut Engine, rt: &Shared) {
     register_target_builders(engine);
     register_target_actions(engine);
     register_match(engine);
+    register_snapshot(engine);
     register_expect(engine);
     register_window_expect(engine);
 }
@@ -741,6 +743,21 @@ fn register_region(engine: &mut Engine) {
                 std::fs::create_dir_all(parent).map_err(|e| cannot(&e))?;
             }
             mekiki_core::artifacts::save_frame(&frame, &target).map_err(|e| cannot(&e))
+        },
+    );
+
+    engine.register_fn(
+        "snapshot",
+        |r: &mut ScriptRegion| -> RhaiResult<ScriptSnapshot> {
+            let inner =
+                r.rt.borrow_mut()
+                    .mekiki
+                    .snapshot(r.region)
+                    .map_err(api::from_core)?;
+            Ok(ScriptSnapshot {
+                rt: r.rt.clone(),
+                inner,
+            })
         },
     );
 
@@ -1254,6 +1271,33 @@ fn register_match(engine: &mut Engine) {
 // ---------------------------------------------------------------------------
 // Expect
 // ---------------------------------------------------------------------------
+
+fn register_snapshot(engine: &mut Engine) {
+    engine
+        .register_fn("to_string", |s: &mut ScriptSnapshot| s.to_display())
+        .register_fn("to_debug", |s: &mut ScriptSnapshot| s.to_display())
+        .register_fn("region", |s: &mut ScriptSnapshot| {
+            ScriptRegion::plain(s.rt.clone(), s.inner.region())
+        });
+
+    engine.register_fn("changed", |s: &mut ScriptSnapshot| -> RhaiResult<bool> {
+        s.rt.borrow_mut()
+            .mekiki
+            .changed_since(&s.inner)
+            .map_err(api::from_core)
+    });
+
+    engine.register_fn(
+        "wait_change",
+        |s: &mut ScriptSnapshot, ms: i64| -> RhaiResult<bool> {
+            let mut rt = s.rt.borrow_mut();
+            let timeout = api::optional_millis(ms).unwrap_or(rt.mekiki.settings.auto_wait_timeout);
+            rt.mekiki
+                .wait_change(&s.inner, timeout)
+                .map_err(api::from_core)
+        },
+    );
+}
 
 fn register_expect(engine: &mut Engine) {
     engine.register_fn("expect", |t: &mut ScriptTarget| ScriptExpect {

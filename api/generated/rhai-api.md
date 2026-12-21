@@ -518,6 +518,20 @@ The counterpart of typing: reads an edit box or similar control via UI Automatio
 - A password field is an error; its value is never returned.
 - An element with no readable value is an error.
 
+### `snapshot() -> Snapshot`
+
+Capture this region once and keep it in memory for comparison.
+
+Use it to ask whether an action changed the screen, such as a page that should have turned. Nothing is written to disk.
+
+```rhai
+let snap = view.snapshot();
+view.press("left");
+if !snap.wait_change(3000) {
+    print("last page");
+}
+```
+
 ### `save(path: string)`
 
 Capture this region and save it as a PNG.
@@ -872,6 +886,40 @@ Display the stored rectangle for a duration.
 ### `region() -> Region`
 
 Convert the stored rectangle into a plain search scope.
+
+### `to_string() -> string`
+
+Return a diagnostic representation.
+
+### `to_debug() -> string`
+
+Return a diagnostic representation for Rhai debugging.
+
+## Snapshot
+
+A capture of one region, kept in memory to compare with the screen later.
+
+Returned by `Region.snapshot`. It holds the rectangle and its pixels only: no file is written and nothing enters the image cache. Comparisons capture the same screen rectangle again, so if the window it came from has moved, the area now at that position is compared.
+
+### `changed() -> bool`
+
+Capture the same rectangle once and report whether it differs from the snapshot.
+
+Does not wait. The area counts as changed when more than 0.05% of its pixels moved by more than 2% in brightness, so a blinking caret or a ticking clock in a large area is ignored.
+
+### `wait_change(ms: int) -> bool`
+
+Wait for the rectangle to differ from the snapshot and settle, returning false on timeout.
+
+After the change is seen it keeps waiting until consecutive captures agree, so an animation has finished and the next snapshot can be taken at once. If the area is still moving when the time runs out, it returns true: it did change. A non-positive duration uses the global default. Polls at the global scan interval.
+
+**Constraints**
+
+- Stops with the script on Shift+Alt+C or `stop`; paused time does not count.
+
+### `region() -> Region`
+
+Return the captured rectangle as a plain search scope.
 
 ### `to_string() -> string`
 

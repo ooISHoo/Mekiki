@@ -206,6 +206,12 @@ summary = "A resolved coordinate snapshot."
 details = "Actions on a Match use stored coordinates without rechecking. Prefer Target actions when the screen may have changed."
 
 [[types]]
+id = "snapshot"
+name = "Snapshot"
+summary = "A capture of one region, kept in memory to compare with the screen later."
+details = "Returned by `Region.snapshot`. It holds the rectangle and its pixels only: no file is written and nothing enters the image cache. Comparisons capture the same screen rectangle again, so if the window it came from has moved, the area now at that position is compared."
+
+[[types]]
 id = "expect"
 name = "Expect"
 summary = "A retrying assertion for a Target."
@@ -696,6 +702,22 @@ returns = "string"
 summary = "Read the value of exactly one accessibility element."
 details = "The counterpart of typing: reads an edit box or similar control via UI Automation, without OCR."
 errors = ["An ambiguous or unconstrained locator is an error.", "A password field is an error; its value is never returned.", "An element with no readable value is an error."]
+
+[[items]]
+id = "region.snapshot"
+owner = "Region"
+name = "snapshot"
+kind = "method"
+returns = "Snapshot"
+summary = "Capture this region once and keep it in memory for comparison."
+details = "Use it to ask whether an action changed the screen, such as a page that should have turned. Nothing is written to disk."
+examples = ["""
+let snap = view.snapshot();
+view.press("left");
+if !snap.wait_change(3000) {
+    print("last page");
+}
+"""]
 
 [[items]]
 id = "region.save"
@@ -1231,6 +1253,52 @@ summary = "Return a diagnostic representation."
 [[items]]
 id = "match.to_debug"
 owner = "Match"
+name = "to_debug"
+kind = "method"
+returns = "string"
+summary = "Return a diagnostic representation for Rhai debugging."
+
+# Snapshot
+
+[[items]]
+id = "snapshot.changed"
+owner = "Snapshot"
+name = "changed"
+kind = "method"
+returns = "bool"
+summary = "Capture the same rectangle once and report whether it differs from the snapshot."
+details = "Does not wait. The area counts as changed when more than 0.05% of its pixels moved by more than 2% in brightness, so a blinking caret or a ticking clock in a large area is ignored."
+
+[[items]]
+id = "snapshot.wait_change"
+owner = "Snapshot"
+name = "wait_change"
+kind = "method"
+params = [{ name = "ms", type = "int" }]
+returns = "bool"
+summary = "Wait for the rectangle to differ from the snapshot and settle, returning false on timeout."
+details = "After the change is seen it keeps waiting until consecutive captures agree, so an animation has finished and the next snapshot can be taken at once. If the area is still moving when the time runs out, it returns true: it did change. A non-positive duration uses the global default. Polls at the global scan interval."
+constraints = ["Stops with the script on Shift+Alt+C or `stop`; paused time does not count."]
+
+[[items]]
+id = "snapshot.region"
+owner = "Snapshot"
+name = "region"
+kind = "method"
+returns = "Region"
+summary = "Return the captured rectangle as a plain search scope."
+
+[[items]]
+id = "snapshot.to_string"
+owner = "Snapshot"
+name = "to_string"
+kind = "method"
+returns = "string"
+summary = "Return a diagnostic representation."
+
+[[items]]
+id = "snapshot.to_debug"
+owner = "Snapshot"
 name = "to_debug"
 kind = "method"
 returns = "string"

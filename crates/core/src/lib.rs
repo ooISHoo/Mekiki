@@ -43,6 +43,7 @@ pub mod model;
 pub mod pyramid;
 pub mod resample;
 pub mod search;
+pub mod snapshot;
 pub mod target;
 
 use std::fmt;
@@ -71,6 +72,7 @@ pub use mekiki_uia::ControlType;
 pub use mekiki_uia::{Bounds as UiBounds, Element as UiElement, Query as UiQuery};
 pub use model::{Match, Pattern, Region, TextPattern, UiPattern};
 pub use search::SearchParams;
+pub use snapshot::Snapshot;
 pub use target::{Direction, MatchOrder, Needle, Selection, Target};
 
 /// The engine version. Matches the workspace `version` in `Cargo.toml`.

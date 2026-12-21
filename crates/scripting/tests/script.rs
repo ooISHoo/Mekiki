@@ -23,6 +23,19 @@ struct FakeCapture {
     height: u32,
     bgra: Vec<u8>,
     displays: Vec<DisplayInfo>,
+    /// Screens queued by a test. Each capture takes the next one, and the last
+    /// taken stays on screen.
+    queue: Screens,
+}
+
+/// The screens a test queues for the fake capture to show next.
+#[derive(Clone, Default)]
+struct Screens(Arc<Mutex<std::collections::VecDeque<Vec<u8>>>>);
+
+impl Screens {
+    fn push(&self, canvas: Canvas) {
+        self.0.lock().unwrap().push_back(canvas.bgra);
+    }
 }
 
 impl ScreenCapture for FakeCapture {
@@ -30,6 +43,9 @@ impl ScreenCapture for FakeCapture {
         &self.displays
     }
     fn capture(&mut self, _d: usize) -> Result<Frame, CaptureError> {
+        if let Some(next) = self.queue.0.lock().unwrap().pop_front() {
+            self.bgra = next;
+        }
         Ok(Frame {
             width: self.width,
             height: self.height,
@@ -192,6 +208,7 @@ impl Canvas {
 struct Fixture {
     host: ScriptHost,
     log: InputLog,
+    screens: Screens,
     #[allow(dead_code)]
     dir: std::path::PathBuf,
 }
@@ -217,7 +234,9 @@ fn fixture_with(canvas: Canvas, tiles: &[(&str, u32, u32)], artifacts: bool) -> 
     }
 
     let log = InputLog::default();
+    let screens = Screens::default();
     let capture = FakeCapture {
+        queue: screens.clone(),
         width: canvas.width,
         height: canvas.height,
         bgra: canvas.bgra,
@@ -254,7 +273,12 @@ fn fixture_with(canvas: Canvas, tiles: &[(&str, u32, u32)], artifacts: bool) -> 
         Mekiki::with_backends(Box::new(capture), Box::new(input), Matcher::cpu(), settings);
     let host = ScriptHost::from_runtime(Runtime::new(mekiki, AssetStore::new(&dir)));
 
-    Fixture { host, log, dir }
+    Fixture {
+        host,
+        log,
+        screens,
+        dir,
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -356,6 +380,7 @@ fn public_type(raw: &str) -> String {
         ("ScriptRegion", "Region"),
         ("ScriptTarget", "Target"),
         ("ScriptMatch", "Match"),
+        ("ScriptSnapshot", "Snapshot"),
         ("ScriptExpect", "Expect"),
         ("i64", "int"),
         ("f64", "float"),
@@ -1250,4 +1275,80 @@ fn file_functions_take_only_strings() {
         .to_string();
     assert!(msg.contains("write_file"), "{msg}");
     assert!(!f.dir.join("n.txt").exists());
+}
+
+// ---------------------------------------------------------------------------
+// Snapshots
+// ---------------------------------------------------------------------------
+
+fn page(seed: u32) -> Canvas {
+    let mut c = Canvas::new(64, 64);
+    c.stamp(8, 8, 40, seed);
+    c
+}
+
+#[test]
+fn a_snapshot_reports_whether_its_area_changed() {
+    let f = fixture(page(1), &[]);
+    // snapshot, then changed() sees the same page, then a new one.
+    f.screens.push(page(1));
+    f.screens.push(page(1));
+    f.screens.push(page(2));
+    let seen = f
+        .host
+        .eval::<rhai::Array>(
+            r#"
+            let snap = screen().snapshot();
+            [snap.changed(), snap.changed(), snap.region().width, `${snap}`]
+            "#,
+        )
+        .unwrap();
+    assert!(!seen[0].as_bool().unwrap());
+    assert!(seen[1].as_bool().unwrap());
+    assert_eq!(seen[2].as_int().unwrap(), 64);
+    assert!(seen[3].to_string().starts_with("Snapshot("), "{}", seen[3]);
+}
+
+#[test]
+fn wait_change_is_false_when_nothing_changes_and_true_when_the_page_turns() {
+    let f = fixture(page(1), &[]);
+    let unchanged = f
+        .host
+        .eval::<bool>("screen().snapshot().wait_change(30)")
+        .unwrap();
+    assert!(!unchanged);
+
+    f.screens.push(page(1));
+    f.screens.push(page(1));
+    f.screens.push(page(2));
+    let turned = f
+        .host
+        .eval::<bool>("screen().snapshot().wait_change(5000)")
+        .unwrap();
+    assert!(turned);
+}
+
+#[test]
+fn a_page_turning_loop_ends_on_the_last_page() {
+    let f = fixture(page(1), &[]);
+    // Three pages. Per turn: the snapshot, the capture that sees the new page,
+    // and the one that finds it settled. After the last turn page 3 stays.
+    for seed in [1, 2, 2, 2, 3, 3] {
+        f.screens.push(page(seed));
+    }
+    let turns = f
+        .host
+        .eval::<i64>(
+            r#"
+            let turns = 0;
+            loop {
+                let snap = screen().snapshot();
+                if !snap.wait_change(50) { break; }
+                turns += 1;
+            }
+            turns
+            "#,
+        )
+        .unwrap();
+    assert_eq!(turns, 2);
 }

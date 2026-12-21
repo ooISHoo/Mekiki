@@ -263,6 +263,32 @@ while !done.exists() {
 }
 ```
 
+### 画面が変わったかを確かめる
+
+待つ相手が決まった文字や画像ではなく「さっきと違う画面になったか」のときは、スナップショットを使います。
+ページ送りのあるビューアーで、最後のページまで繰り返す例です。
+
+```rhai
+let view = window("exe=viewer.exe");
+loop {
+    // ここでページごとの処理
+    let snap = view.snapshot();      // 今の絵をメモリに取る（ファイルは書かない）
+    view.press("left");
+    if !snap.wait_change(3000) {     // 3 秒たっても変わらなければ最後のページ
+        break;
+    }
+}
+```
+
+- `snap.changed()` は 1 回だけ撮り直して比べ、待たずに真偽を返します。
+- `snap.wait_change(ms)` は変わるまで待ち、変わった後も動きが止まるまで待ってから `true` を返します。
+  ページめくりのアニメーション中に次のスナップショットを取ってしまうことはありません。
+  時間内に変わらなければ `false` です。
+- 比べるのは、スナップショットを取った**画面上の同じ矩形**です。途中でウィンドウを動かすと、
+  元の位置に今ある画面と比べることになります。
+- キャレットの点滅や時計のような、ごく一部の画素の変化は「変わった」に数えません。
+- 文字の無いページ（挿絵、図表）どうしでも区別できます。`read_text()` の結果を比べるより確実で軽い方法です。
+
 ## 8. 画面から読み取る
 
 ```rhai
@@ -426,6 +452,7 @@ win.type_text("文字")  win.press("enter")
 expect(t).to_appear(ms)  .to_vanish(ms)  .to_have_count(n, ms)  .to_have_count_at_least(n, ms)
 expect_window("...").to_appear(ms)  .to_vanish(ms)
 t.exists()  t.wait_vanish(ms)  sleep(ms)
+let snap = win.snapshot();  snap.changed()  snap.wait_change(ms)   // 画面が変わったか
 
 // 読む
 win.read_text()  win.read_value("ui:id=x")  win.list_ui()  clipboard()  set_clipboard("...")

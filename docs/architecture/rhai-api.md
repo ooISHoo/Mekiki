@@ -68,7 +68,8 @@ normal retry condition rather than an exception-driven polling loop.
 ## Queries and assertions are separate vocabularies
 
 A function that returns `bool` or a value never fails on absence: `exists`,
-`window_exists`, `wait_vanish`, `find_all` (empty array). An `expect` method
+`window_exists`, `wait_vanish`, `find_all` (empty array), and the `Snapshot`
+comparisons `changed` and `wait_change`. An `expect` method
 fails loudly with diagnostics. Every waiting or checking API must land in
 exactly one of these two families; a third hybrid (such as a sleep-flavored
 `wait_for`) was considered and rejected as duplication.

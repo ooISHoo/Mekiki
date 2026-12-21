@@ -263,6 +263,33 @@ while !done.exists() {
 }
 ```
 
+### Checking whether the screen changed
+
+When what you wait for is not a particular text or image but "a different screen from a moment ago", use
+a snapshot. This example repeats until the last page of a viewer that turns pages.
+
+```rhai
+let view = window("exe=viewer.exe");
+loop {
+    // the work for each page goes here
+    let snap = view.snapshot();      // keep the current picture in memory (no file is written)
+    view.press("left");
+    if !snap.wait_change(3000) {     // unchanged after 3 seconds: this was the last page
+        break;
+    }
+}
+```
+
+- `snap.changed()` captures once more, compares, and returns true or false without waiting.
+- `snap.wait_change(ms)` waits for a change, then keeps waiting until the movement stops before it
+  returns `true`, so the next snapshot is never taken in the middle of a page-turn animation. It returns
+  `false` if nothing changed in time.
+- What is compared is **the same rectangle on the screen** where the snapshot was taken. If you move the
+  window in between, the comparison is with whatever is at the old position now.
+- A change in only a few pixels, such as a blinking caret or a clock, does not count as a change.
+- Pages with no text (illustrations, charts) can be told apart too. It is a surer and lighter method
+  than comparing the results of `read_text()`.
+
 ## 8. Reading from the screen
 
 ```rhai
@@ -429,6 +456,7 @@ win.type_text("text")  win.press("enter")
 expect(t).to_appear(ms)  .to_vanish(ms)  .to_have_count(n, ms)  .to_have_count_at_least(n, ms)
 expect_window("...").to_appear(ms)  .to_vanish(ms)
 t.exists()  t.wait_vanish(ms)  sleep(ms)
+let snap = win.snapshot();  snap.changed()  snap.wait_change(ms)   // did the screen change?
 
 // Reading
 win.read_text()  win.read_value("ui:id=x")  win.list_ui()  clipboard()  set_clipboard("...")

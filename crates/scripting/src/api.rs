@@ -404,6 +404,25 @@ impl ScriptMatch {
 }
 
 // ---------------------------------------------------------------------------
+// Snapshot
+// ---------------------------------------------------------------------------
+
+/// The Rust value registered in Rhai as `Snapshot`.
+///
+/// See [`crate::rhai_api#snapshot`] for its methods. Clones share the pixels.
+#[derive(Clone)]
+pub struct ScriptSnapshot {
+    pub(crate) rt: Shared,
+    pub(crate) inner: mekiki_core::Snapshot,
+}
+
+impl ScriptSnapshot {
+    pub(crate) fn to_display(&self) -> String {
+        format!("Snapshot({})", self.inner.region().rect)
+    }
+}
+
+// ---------------------------------------------------------------------------
 // Expect
 // ---------------------------------------------------------------------------
 
