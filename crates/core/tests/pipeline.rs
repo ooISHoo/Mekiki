@@ -1496,7 +1496,11 @@ fn wait_change_keeps_waiting_after_a_change_that_came_back() {
     ]);
     let snap = m.snapshot(screen(&m)).unwrap();
     assert!(m.wait_change(&snap, Duration::from_secs(5)).unwrap());
-    assert_eq!(*calls.lock().unwrap(), 7, "did not wait for the real change");
+    assert_eq!(
+        *calls.lock().unwrap(),
+        7,
+        "did not wait for the real change"
+    );
 }
 
 #[test]
