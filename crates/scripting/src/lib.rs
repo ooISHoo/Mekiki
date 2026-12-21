@@ -264,6 +264,31 @@ pub fn resolve_from_base(base: &Path, path: &str) -> Result<PathBuf, String> {
     Ok(resolved)
 }
 
+/// The file a script's `write_file` / `append_file` / `read_file` names,
+/// resolved against the script's base like every other relative path.
+fn script_file(rt: &Shared, path: &str) -> RhaiResult<PathBuf> {
+    let rt = rt.borrow();
+    resolve_from_base(rt.assets.base(), path).map_err(api::runtime_error)
+}
+
+/// Create the folders a written file needs, as `save()` does.
+fn create_parent(path: &str, target: &Path) -> RhaiResult<()> {
+    match target.parent().filter(|p| !p.as_os_str().is_empty()) {
+        Some(parent) => std::fs::create_dir_all(parent)
+            .map_err(|e| file_error("create the folder for", path, target, &e)),
+        None => Ok(()),
+    }
+}
+
+/// A file error that names both what the script wrote and where it resolved
+/// to: the two differ whenever the path was relative.
+fn file_error(action: &str, path: &str, target: &Path, e: &std::io::Error) -> Box<EvalAltResult> {
+    api::runtime_error(format!(
+        "cannot {action} '{path}' (resolved to {}): {e}",
+        target.display()
+    ))
+}
+
 /// Register the Mekiki API with a Rhai engine.
 fn register(engine: &mut Engine, rt: &Shared) {
     engine
@@ -528,6 +553,38 @@ fn register_globals(engine: &mut Engine, rt: &Shared) {
             .mekiki
             .set_clipboard_text(text)
             .map_err(api::from_core)
+    });
+
+    let r = rt.clone();
+    engine.register_fn(
+        "write_file",
+        move |path: &str, text: &str| -> RhaiResult<()> {
+            let target = script_file(&r, path)?;
+            create_parent(path, &target)?;
+            std::fs::write(&target, text).map_err(|e| file_error("write", path, &target, &e))
+        },
+    );
+
+    let r = rt.clone();
+    engine.register_fn(
+        "append_file",
+        move |path: &str, text: &str| -> RhaiResult<()> {
+            use std::io::Write as _;
+            let target = script_file(&r, path)?;
+            create_parent(path, &target)?;
+            std::fs::OpenOptions::new()
+                .create(true)
+                .append(true)
+                .open(&target)
+                .and_then(|mut f| f.write_all(text.as_bytes()))
+                .map_err(|e| file_error("append to", path, &target, &e))
+        },
+    );
+
+    let r = rt.clone();
+    engine.register_fn("read_file", move |path: &str| -> RhaiResult<String> {
+        let target = script_file(&r, path)?;
+        std::fs::read_to_string(&target).map_err(|e| file_error("read", path, &target, &e))
     });
 
     let r = rt.clone();

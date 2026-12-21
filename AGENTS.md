@@ -256,6 +256,7 @@ win.type_text("text without another click");
 | Wait for UI | `expect(t).to_appear(ms)` returns the Match — act on it directly. For minutes-long waits, poll `while !t.exists() { sleep(2000) }` instead: the built-in retry scans every 333 ms and keeps the CPU/GPU busy |
 | Look without failing | `t.exists()` — returns a bool |
 | Read from the script | `win.read_text()` (OCR lines), `win.list_ui()` (what `ui_tree` shows), `win.read_value("ui:...")` (one ValuePattern), `clipboard()` / `set_clipboard(text)` |
+| Files | `write_file(path, text)` (replace), `append_file(path, text)` (no newline added), `read_file(path)` — UTF-8, relative to the base like every script path |
 
 **Use `expect`, not `sleep`.** **Use anchors** (`right_of` a label) rather than
 `nth`, where you can: a script that says *what* it is looking for survives a

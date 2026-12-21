@@ -1178,3 +1178,76 @@ fn import_loads_a_module_from_the_base() {
         .unwrap();
     assert_eq!(value, 42);
 }
+
+// ---------------------------------------------------------------------------
+// Text files
+// ---------------------------------------------------------------------------
+
+#[test]
+fn write_file_replaces_and_append_file_adds_without_a_newline() {
+    let f = fixture(Canvas::new(16, 16), &[]);
+    f.host
+        .run(
+            r#"
+            write_file("out/log.txt", "first\n");
+            write_file("out/log.txt", "a\n");
+            append_file("out/log.txt", "b");
+            append_file("out/log.txt", `${1 + 2}`);
+            append_file("out/new.txt", "made");
+            "#,
+        )
+        .unwrap();
+
+    let log = std::fs::read(f.dir.join("out").join("log.txt")).unwrap();
+    // UTF-8 bytes exactly as given: no BOM, no CRLF translation, no added newline.
+    assert_eq!(log, b"a\nb3");
+    assert_eq!(
+        std::fs::read_to_string(f.dir.join("out").join("new.txt")).unwrap(),
+        "made"
+    );
+}
+
+#[test]
+fn read_file_returns_what_write_file_wrote() {
+    let f = fixture(Canvas::new(16, 16), &[]);
+    let text = f
+        .host
+        .eval::<String>(
+            r#"write_file("日本語.txt", "見つけた\r\n2 行目"); read_file("日本語.txt")"#,
+        )
+        .unwrap();
+    assert_eq!(text, "見つけた\r\n2 行目");
+}
+
+#[test]
+fn file_functions_refuse_drive_relative_paths_and_name_the_resolved_path() {
+    let f = fixture(Canvas::new(16, 16), &[]);
+    for script in [
+        r#"write_file("C:x.txt", "x");"#,
+        r#"append_file("\\x.txt", "x");"#,
+        r#"read_file("C:x.txt");"#,
+    ] {
+        let msg = f.host.run(script).unwrap_err().to_string();
+        assert!(msg.contains("full path"), "{script}: {msg}");
+    }
+
+    let msg = f
+        .host
+        .run(r#"read_file("missing.txt");"#)
+        .unwrap_err()
+        .to_string();
+    let expected = f.dir.join("missing.txt");
+    assert!(msg.contains(&expected.display().to_string()), "{msg}");
+}
+
+#[test]
+fn file_functions_take_only_strings() {
+    let f = fixture(Canvas::new(16, 16), &[]);
+    let msg = f
+        .host
+        .run(r#"write_file("n.txt", 42);"#)
+        .unwrap_err()
+        .to_string();
+    assert!(msg.contains("write_file"), "{msg}");
+    assert!(!f.dir.join("n.txt").exists());
+}

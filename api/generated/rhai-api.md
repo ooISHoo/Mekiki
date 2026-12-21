@@ -82,17 +82,24 @@ never mistaken for a prefix.
 
 Every relative path in a script resolves against the script's **base
 directory**, never the process working directory: image locators,
-`region.save(path)`, and `import "name" as m;` (which loads `name.rhai`). An
-absolute path is used as-is. The base is chosen by the host: the CLI uses the
-directory the script file is in (for `mekiki eval`, the current directory), the
-MCP server uses `--base`, and the IDE uses the folder of the open script, or
-the Documents folder for an unsaved one.
+`region.save(path)`, `write_file`, `append_file`, `read_file`, and
+`import "name" as m;` (which loads `name.rhai`). An absolute path is used
+as-is, and missing folders are created for files a script writes.
+
+The base is chosen by the host: the CLI uses the directory the script file is
+in (for `mekiki eval`, the current directory), the MCP server uses `--base`,
+and the IDE uses the folder of the open script, or the Documents folder for an
+unsaved one.
 
 When a search fails, diagnostic images are written and their paths appended to
 the error. The CLI and the MCP server write them to `<base>/.mekiki/artifacts`;
 the IDE writes them to `%TEMP%/mekiki-artifacts` so that the folder being edited
 is not touched. Only the files of the latest 50 failures are kept; older ones
 are deleted after each failure. Other files in that folder are never touched.
+
+A script can write anything it can read, including text recognised on screen.
+Do not use the file functions to carry passwords or personal data out of a
+session.
 
 ## Input and key names
 
@@ -302,6 +309,47 @@ An empty or non-text clipboard returns an empty string.
 ### `set_clipboard(text: string)`
 
 Replace the clipboard contents with text.
+
+### `write_file(path: string, text: string)`
+
+Write text to a file, replacing its contents.
+
+The file is created if missing, along with its folders. The text is written as UTF-8 without a byte order mark, exactly as given: line breaks are not converted. A relative path resolves against the script's base directory.
+
+**Constraints**
+
+- Only strings are written; embed other values with `${value}`.
+
+**Errors**
+
+- A drive-relative path (`C:x.txt`) or root-relative path (`\x.txt`) is an error; give a full path or one relative to the script.
+- A write failure is an error that names the resolved path.
+
+### `append_file(path: string, text: string)`
+
+Append text to the end of a file.
+
+The file is created if missing, along with its folders. No line break is added: append `\n` yourself, as in ``append_file("log.txt", `${x}\n`)``. UTF-8 without a byte order mark; a relative path resolves against the script's base directory.
+
+**Constraints**
+
+- Only strings are written; embed other values with `${value}`.
+
+**Errors**
+
+- A drive-relative path (`C:x.txt`) or root-relative path (`\x.txt`) is an error; give a full path or one relative to the script.
+- A write failure is an error that names the resolved path.
+
+### `read_file(path: string) -> string`
+
+Read a whole text file.
+
+The file must be UTF-8; a byte order mark, if present, is kept as part of the text. A relative path resolves against the script's base directory.
+
+**Errors**
+
+- A drive-relative path (`C:x.txt`) or root-relative path (`\x.txt`) is an error.
+- A missing file, or one that is not valid UTF-8, is an error that names the resolved path.
 
 ### `set_similarity(value: float)`
 

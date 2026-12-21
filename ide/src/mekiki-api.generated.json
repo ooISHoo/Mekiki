@@ -3,6 +3,7 @@
   "schemaVersion": 1,
   "apiVersion": "0.0.1",
   "globals": [
+    "append_file",
     "click",
     "clipboard",
     "expect",
@@ -14,6 +15,7 @@
     "mouse_x",
     "mouse_y",
     "press",
+    "read_file",
     "region",
     "right_click",
     "screen",
@@ -35,7 +37,8 @@
     "type_text",
     "window",
     "window_exists",
-    "window_titles"
+    "window_titles",
+    "write_file"
   ],
   "members": {
     "Expect": [
@@ -620,6 +623,86 @@
       "details": "",
       "constraints": [],
       "errors": [],
+      "examples": []
+    },
+    {
+      "id": "global.write_file",
+      "owner": "",
+      "name": "write_file",
+      "kind": "function",
+      "params": [
+        {
+          "name": "path",
+          "type": "string",
+          "description": ""
+        },
+        {
+          "name": "text",
+          "type": "string",
+          "description": ""
+        }
+      ],
+      "returns": "unit",
+      "summary": "Write text to a file, replacing its contents.",
+      "details": "The file is created if missing, along with its folders. The text is written as UTF-8 without a byte order mark, exactly as given: line breaks are not converted. A relative path resolves against the script's base directory.",
+      "constraints": [
+        "Only strings are written; embed other values with `${value}`."
+      ],
+      "errors": [
+        "A drive-relative path (`C:x.txt`) or root-relative path (`\\x.txt`) is an error; give a full path or one relative to the script.",
+        "A write failure is an error that names the resolved path."
+      ],
+      "examples": []
+    },
+    {
+      "id": "global.append_file",
+      "owner": "",
+      "name": "append_file",
+      "kind": "function",
+      "params": [
+        {
+          "name": "path",
+          "type": "string",
+          "description": ""
+        },
+        {
+          "name": "text",
+          "type": "string",
+          "description": ""
+        }
+      ],
+      "returns": "unit",
+      "summary": "Append text to the end of a file.",
+      "details": "The file is created if missing, along with its folders. No line break is added: append `\\n` yourself, as in ``append_file(\"log.txt\", `${x}\\n`)``. UTF-8 without a byte order mark; a relative path resolves against the script's base directory.",
+      "constraints": [
+        "Only strings are written; embed other values with `${value}`."
+      ],
+      "errors": [
+        "A drive-relative path (`C:x.txt`) or root-relative path (`\\x.txt`) is an error; give a full path or one relative to the script.",
+        "A write failure is an error that names the resolved path."
+      ],
+      "examples": []
+    },
+    {
+      "id": "global.read_file",
+      "owner": "",
+      "name": "read_file",
+      "kind": "function",
+      "params": [
+        {
+          "name": "path",
+          "type": "string",
+          "description": ""
+        }
+      ],
+      "returns": "string",
+      "summary": "Read a whole text file.",
+      "details": "The file must be UTF-8; a byte order mark, if present, is kept as part of the text. A relative path resolves against the script's base directory.",
+      "constraints": [],
+      "errors": [
+        "A drive-relative path (`C:x.txt`) or root-relative path (`\\x.txt`) is an error.",
+        "A missing file, or one that is not valid UTF-8, is an error that names the resolved path."
+      ],
       "examples": []
     },
     {
