@@ -3,7 +3,10 @@
 //! ```text
 //! mekiki run script.rhai       run a script
 //! mekiki eval "expr"           evaluate a single expression and print the result
-//! mekiki import image.png ...  import images into the content-addressed store
+//! mekiki import [--base dir] image.png ...
+//!                              import images into the content-addressed store
+//!                              (<base>\.mekiki\images; base defaults to the
+//!                              current directory)
 //! mekiki windows               list windows
 //! ```
 
@@ -60,7 +63,8 @@ fn usage() {
 Usage:
   mekiki run <script.rhai>     run a script
   mekiki eval <expr>           evaluate a single expression
-  mekiki import <image>...     import images into the content-addressed store
+  mekiki import [--base <dir>] <image>...
+                               import images into the content-addressed store
   mekiki capture <x> <y> <w> <h> <out.png>
                                crop a screen rectangle and save it
   mekiki windows               list windows
@@ -69,7 +73,12 @@ Usage:
 A script's base directory is where the script file lives (for eval, the current
 directory). Every relative path in a script is resolved from it: images,
 region.save(...) and import. Failure diagnostics go to <base>\\.mekiki\\artifacts.
-Images can also be referenced as sha256:... .",
+Images can also be referenced as sha256:..., read from <base>\\.mekiki\\images.
+
+import stores into <dir>\\.mekiki\\images for --base <dir>, and into the current
+directory's store without it. Pass the script's folder as --base so that the
+script finds what was imported. The image paths themselves are relative to the
+current directory.",
         version = mekiki_core::VERSION
     );
 }
@@ -132,12 +141,59 @@ fn cli_settings(base: &Path) -> Settings {
     }
 }
 
-fn import_assets(paths: &[String]) -> Result<(), String> {
-    if paths.is_empty() {
+/// The arguments of `mekiki import`, before anything touches the filesystem.
+#[derive(Debug, PartialEq, Eq)]
+struct ImportArgs {
+    /// Where the store goes, as given (`.` when `--base` is absent).
+    base: PathBuf,
+    /// The images, as given: relative to the current directory.
+    images: Vec<String>,
+}
+
+/// Parse `[--base <dir>] <image>...`. `--base` may appear anywhere, once.
+fn parse_import_args(args: &[String]) -> Result<ImportArgs, String> {
+    let mut base = None;
+    let mut images = Vec::new();
+    let mut iter = args.iter();
+    while let Some(arg) = iter.next() {
+        if arg == "--base" {
+            let dir = iter.next().ok_or("--base needs a directory")?;
+            if base.replace(PathBuf::from(dir)).is_some() {
+                return Err("--base was given more than once".to_string());
+            }
+        } else if arg.starts_with("--") {
+            return Err(format!("unknown option for import: '{arg}'"));
+        } else {
+            images.push(arg.clone());
+        }
+    }
+    if images.is_empty() {
         return Err("specify the images to import".to_string());
     }
-    let store = AssetStore::new(".");
-    for p in paths {
+    Ok(ImportArgs {
+        base: base.unwrap_or_else(|| PathBuf::from(".")),
+        images,
+    })
+}
+
+/// The image store under `base`, with the base made absolute so that the
+/// `store:` line says where the files went wherever it is read from.
+///
+/// The base must already exist: a mistyped `--base` should fail rather than
+/// leave a store in a new folder that no script reads.
+fn store_at(base: &Path) -> Result<AssetStore, String> {
+    let absolute =
+        std::path::absolute(base).map_err(|e| format!("cannot resolve {}: {e}", base.display()))?;
+    if !absolute.is_dir() {
+        return Err(format!("{} is not a directory", absolute.display()));
+    }
+    Ok(AssetStore::new(absolute))
+}
+
+fn import_assets(args: &[String]) -> Result<(), String> {
+    let ImportArgs { base, images } = parse_import_args(args)?;
+    let store = store_at(&base)?;
+    for p in &images {
         let reference = store.import(p).map_err(|e| e.to_string())?;
         println!("{reference}  {p}");
     }
@@ -259,5 +315,109 @@ mod tests {
             cli_settings(base).artifact_dir,
             Some(base.join(".mekiki").join("artifacts"))
         );
+    }
+
+    fn strings(args: &[&str]) -> Vec<String> {
+        args.iter().map(|a| a.to_string()).collect()
+    }
+
+    #[test]
+    fn import_without_base_uses_the_working_directory() {
+        let parsed = parse_import_args(&strings(&["a.png", "b.png"])).unwrap();
+        assert_eq!(
+            parsed,
+            ImportArgs {
+                base: PathBuf::from("."),
+                images: strings(&["a.png", "b.png"]),
+            }
+        );
+    }
+
+    #[test]
+    fn import_takes_base_before_or_after_the_images() {
+        let expected = ImportArgs {
+            base: PathBuf::from("sub"),
+            images: strings(&["a.png", "b.png"]),
+        };
+        for args in [
+            &["--base", "sub", "a.png", "b.png"][..],
+            &["a.png", "--base", "sub", "b.png"][..],
+            &["a.png", "b.png", "--base", "sub"][..],
+        ] {
+            assert_eq!(parse_import_args(&strings(args)).unwrap(), expected);
+        }
+    }
+
+    #[test]
+    fn import_rejects_base_without_a_value() {
+        let err = parse_import_args(&strings(&["a.png", "--base"])).unwrap_err();
+        assert!(err.contains("--base needs a directory"), "{err}");
+    }
+
+    #[test]
+    fn import_rejects_a_second_base() {
+        let err =
+            parse_import_args(&strings(&["--base", "a", "--base", "b", "x.png"])).unwrap_err();
+        assert!(err.contains("more than once"), "{err}");
+    }
+
+    #[test]
+    fn import_rejects_no_images() {
+        for args in [&[][..], &["--base", "sub"][..]] {
+            let err = parse_import_args(&strings(args)).unwrap_err();
+            assert!(err.contains("specify the images"), "{err}");
+        }
+    }
+
+    #[test]
+    fn import_rejects_unknown_options() {
+        let err = parse_import_args(&strings(&["--bsae", "sub", "a.png"])).unwrap_err();
+        assert!(err.contains("unknown option"), "{err}");
+    }
+
+    #[test]
+    fn import_store_must_be_an_existing_directory() {
+        let missing = std::env::temp_dir().join(format!(
+            "mekiki-cli-missing-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let err = store_at(&missing).err().expect("a missing base is refused");
+        assert!(err.contains("is not a directory"), "{err}");
+    }
+
+    #[test]
+    fn import_with_base_puts_the_image_under_that_base() {
+        let root = std::env::temp_dir().join(format!(
+            "mekiki-cli-import-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let base = root.join("scripts");
+        std::fs::create_dir_all(&base).unwrap();
+        let image_path = root.join("ok.png");
+        image::RgbaImage::from_pixel(2, 2, image::Rgba([10, 20, 30, 255]))
+            .save(&image_path)
+            .unwrap();
+
+        let store = store_at(&base).unwrap();
+        assert!(store.store_dir().is_absolute());
+        assert_eq!(store.store_dir(), base.join(".mekiki").join("images"));
+        let reference = store.import(&image_path).unwrap();
+        let resolved = store.resolve(&reference).unwrap();
+        assert!(
+            resolved.starts_with(base.join(".mekiki").join("images")),
+            "{}",
+            resolved.display()
+        );
+        assert!(resolved.is_file());
+
+        std::fs::remove_dir_all(&root).unwrap();
     }
 }
