@@ -9,6 +9,14 @@ GPU, while release validation must exercise the real interaction boundaries.
 1. Pure unit tests cover parsing, selection, geometry, scoring, and error
    classification.
 2. Golden fixtures compare matching output with the accepted baseline.
+   `testdata/golden` pins the score at equal scale; `testdata/golden-scale`
+   pins what the matcher produces when the target is larger or smaller than
+   the template, and records how far the single-scale path falls short.
+   `testdata/golden-dpi` does the same over a window drawn by GDI at each
+   display scale (`crates/capture/examples/dpi_fixture.rs`), so hinted text
+   and per-size shell icons are measured rather than simulated. Its captures
+   are rendered by hand on Windows and committed; CI only recomputes the
+   expectations from them.
 3. Catalog tests connect the canonical Rhai contract, runtime registration, IDE
    completion data, MCP resources, and human MCP reference.
 4. Protocol tests run `mekiki-mcp` as a child process and exercise stdio,

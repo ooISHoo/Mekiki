@@ -547,6 +547,37 @@ Skip stability checking while still waiting for appearance.
 
 - Requires an image, OCR, or UI locator.
 
+### `scale(value: float) -> Target`
+
+Search the image at one other scale instead of the captured one.
+
+For an image captured at one display scale and searched on a screen drawn at another (125%, 150%, 200% DPI, a zoomed application). `scale(1.5)` resamples the template to 1.5x and searches at that size only; the matched rectangle takes the scaled size. Suited to icons and drawn glyphs; text does not survive scaling (hinting changes letter widths) and should use `ocr:` instead. Shorthand for `scales([value])`.
+
+**Constraints**
+
+- Requires an image locator.
+- The scaled template's shorter side must stay at least 12px.
+
+**Errors**
+
+- Fails for a text or UI locator, a non-positive scale, or a scale that shrinks the template below 12px.
+
+### `scales(values: array) -> Target`
+
+Search the image at several scales and keep the best match.
+
+The list replaces the scales searched, so include `1.0` to keep the captured size. Each scale is searched in turn; a single action takes the best score with ties going to the scale nearest 1.0, and `find_all` merges overlapping hits across scales. A failed search reports in its message which other scale would have passed, so start from that number rather than a wide range: a small template at many scales can match noise.
+
+**Constraints**
+
+- Requires an image locator.
+- Every element must be a number.
+- The scaled template's shorter side must stay at least 12px.
+
+**Errors**
+
+- Fails for a text or UI locator, an empty list, a non-numeric element, a non-positive scale, or a scale that shrinks the template below 12px.
+
 ### `recheck(enabled: bool) -> Target`
 
 Override action rechecking for this target.

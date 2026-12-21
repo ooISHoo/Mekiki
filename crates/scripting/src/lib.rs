@@ -745,6 +745,35 @@ fn register_target_builders(engine: &mut Engine) {
     );
 
     engine.register_fn(
+        "scale",
+        |t: &mut ScriptTarget, value: f64| -> RhaiResult<ScriptTarget> {
+            t.try_map_pattern("scale()", |x| x.scales(&[value]))
+        },
+    );
+
+    engine.register_fn(
+        "scales",
+        |t: &mut ScriptTarget, values: rhai::Array| -> RhaiResult<ScriptTarget> {
+            let mut scales = Vec::with_capacity(values.len());
+            for v in values {
+                let scale = if let Some(f) = v.clone().try_cast::<f64>() {
+                    f
+                } else if let Some(i) = v.clone().try_cast::<i64>() {
+                    i as f64
+                } else {
+                    return Err(format!(
+                        "scales(): every element must be a number, got {}",
+                        v.type_name()
+                    )
+                    .into());
+                };
+                scales.push(scale);
+            }
+            t.try_map_pattern("scales()", |x| x.scales(&scales))
+        },
+    );
+
+    engine.register_fn(
         "recheck",
         |t: &mut ScriptTarget, enabled: bool| -> RhaiResult<ScriptTarget> {
             Ok(t.with_recheck(enabled))

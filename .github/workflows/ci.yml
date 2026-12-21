@@ -141,3 +141,7 @@ jobs:
       # Recomputes the committed expectations with OpenCV without regenerating
       # them. Guards against "make the test pass by editing the goldens".
       - run: python tools/golden/gen_golden.py --check
+      - run: python tools/golden/gen_scale_golden.py --check
+      # The DPI captures are rendered by hand on Windows and committed; only
+      # the expectations derived from them are recomputed here.
+      - run: python tools/golden/gen_dpi_golden.py --check

@@ -2279,6 +2279,8 @@ dependencies = [
  "mekiki-ocr",
  "mekiki-overlay",
  "mekiki-uia",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
@@ -2347,6 +2349,7 @@ dependencies = [
 name = "mekiki-ocr"
 version = "0.0.1"
 dependencies = [
+ "image",
  "log",
  "mekiki-capture",
  "windows 0.62.2",

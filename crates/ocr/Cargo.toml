@@ -13,6 +13,8 @@ log = { workspace = true }
 
 [dev-dependencies]
 mekiki-capture = { workspace = true }
+# examples/ocr_dpi_bench reads the committed DPI fixture PNGs.
+image = { workspace = true }
 
 [target.'cfg(windows)'.dependencies.windows]
 workspace = true

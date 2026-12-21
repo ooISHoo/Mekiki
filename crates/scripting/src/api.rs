@@ -249,6 +249,23 @@ impl ScriptTarget {
         self.map_pattern(what, |t| f(t, anchor, distance))
     }
 
+    /// Like [`Self::map_pattern`], for builders that can fail on the core side.
+    pub(crate) fn try_map_pattern(
+        &self,
+        what: &str,
+        f: impl FnOnce(Target) -> mekiki_core::Result<Target>,
+    ) -> Result<ScriptTarget> {
+        match &self.kind {
+            Kind::Pattern(t) => Ok(Self {
+                rt: self.rt.clone(),
+                kind: Kind::Pattern(Box::new(f((**t).clone()).map_err(err)?)),
+                source: self.source.clone(),
+                recheck: self.recheck,
+            }),
+            _ => Err(self.pattern_only(what)),
+        }
+    }
+
     pub(crate) fn with_recheck(&self, enabled: bool) -> Self {
         let mut t = self.clone();
         t.recheck = Some(enabled);

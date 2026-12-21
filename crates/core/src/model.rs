@@ -122,10 +122,21 @@ impl Region {
 /// plan's Phase 1-3 item, "pre-build and cache the needle image's
 /// multi-resolution pyramid". As long as a `Pattern` is reused, the pyramid is
 /// built exactly once.
+///
+/// A pattern can also carry **scaled variants** ([`Pattern::with_scales`]):
+/// resampled copies, each with its own pyramid, searched alongside or instead
+/// of the base. That is how a template captured at one display scale is found
+/// on a screen drawn at another. By default there are none and the search is
+/// exactly the single-scale one.
 #[derive(Clone)]
 pub struct Pattern {
     /// `levels[0]` is full size; each level after that is half again.
     levels: Arc<Vec<Image<'static>>>,
+    /// The scales to search. Empty means the base scale only.
+    variants: Arc<Vec<ScaledLevels>>,
+    /// `(max_levels, min_level_size)`, kept so a scaled variant gets the same
+    /// pyramid policy as the base.
+    pyramid: (u32, u32),
     similar: f32,
     target_offset: (i32, i32),
     name: String,
@@ -138,9 +149,48 @@ impl std::fmt::Debug for Pattern {
             .field("size", &(self.width(), self.height()))
             .field("similar", &self.similar)
             .field("levels", &self.levels.len())
+            .field("scales", &self.scales())
             .finish()
     }
 }
+
+/// One scale of a pattern: the resampled image and its pyramid.
+#[derive(Clone)]
+pub struct ScaledLevels {
+    scale: f32,
+    levels: Vec<Image<'static>>,
+}
+
+impl ScaledLevels {
+    pub fn scale(&self) -> f32 {
+        self.scale
+    }
+
+    /// `levels[0]` is the resampled full size; each level after that is half.
+    pub fn levels(&self) -> &[Image<'static>] {
+        &self.levels
+    }
+
+    pub fn width(&self) -> u32 {
+        self.levels[0].width
+    }
+
+    pub fn height(&self) -> u32 {
+        self.levels[0].height
+    }
+
+    pub fn max_level(&self) -> u32 {
+        self.levels.len() as u32 - 1
+    }
+}
+
+/// The shortest side a scaled template may have, in pixels.
+///
+/// Below this the template carries too little structure to be told apart from
+/// noise: a 16px icon shrunk to 13px scored 0.7 to 0.8 at unrelated places in
+/// the scale goldens, beating the true scale. Matches the pyramid's
+/// `min_level_size` and the `min_scaled_side` convention of the goldens.
+pub const MIN_SCALED_SIDE: u32 = 12;
 
 impl Pattern {
     /// Build a pattern from a greyscale image.
@@ -157,6 +207,8 @@ impl Pattern {
         let count = pyramid::level_count((image.width, image.height), max_levels, min_level_size);
         Self {
             levels: Arc::new(pyramid::build(&image, count)),
+            variants: Arc::new(Vec::new()),
+            pyramid: (max_levels, min_level_size),
             similar,
             target_offset: (0, 0),
             name: name.into(),
@@ -183,8 +235,109 @@ impl Pattern {
         }
     }
 
+    /// Return a copy that is searched at the given scales.
+    ///
+    /// The list **replaces** the scales searched, so `[1.5]` searches at 1.5x
+    /// only and `[1.0, 1.25, 1.5]` at all three. Each scale resamples the base
+    /// image (`floor(v * s + 0.5)` per side, see [`crate::resample`]) and
+    /// builds its own pyramid. Duplicates are dropped; the scales are kept
+    /// nearest-to-1.0 first, which is the order ties are broken in.
+    ///
+    /// # Errors
+    ///
+    /// [`crate::Error::InvalidScale`] when a scale is not a positive finite
+    /// number, or when it would shrink the shorter side below
+    /// [`MIN_SCALED_SIDE`]. An empty list is also an error.
+    pub fn with_scales(&self, scales: &[f64]) -> crate::Result<Self> {
+        if scales.is_empty() {
+            return Err(crate::Error::InvalidScale(format!(
+                "'{}': the scale list is empty",
+                self.name
+            )));
+        }
+        let base = &self.levels[0];
+        let mut wanted: Vec<f64> = Vec::new();
+        for &s in scales {
+            if !s.is_finite() || s <= 0.0 {
+                return Err(crate::Error::InvalidScale(format!(
+                    "'{}': {s} is not a usable scale (it must be a positive number)",
+                    self.name
+                )));
+            }
+            let w = crate::resample::scaled_len(base.width, s);
+            let h = crate::resample::scaled_len(base.height, s);
+            if w.min(h) < MIN_SCALED_SIDE {
+                return Err(crate::Error::InvalidScale(format!(
+                    "'{}': scale {s} would shrink the {}x{} template to {w}x{h}; \
+                     the shorter side must stay at least {MIN_SCALED_SIDE}px",
+                    self.name, base.width, base.height
+                )));
+            }
+            if !wanted.iter().any(|&v| (v - s).abs() < 1e-6) {
+                wanted.push(s);
+            }
+        }
+        // Nearest to 1.0 first, so that a tie between scales goes to the one
+        // closest to the capture, then to the smaller one.
+        wanted.sort_by(|a, b| {
+            let da = (a - 1.0).abs();
+            let db = (b - 1.0).abs();
+            da.partial_cmp(&db)
+                .unwrap_or(std::cmp::Ordering::Equal)
+                .then(a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal))
+        });
+
+        // `[1.0]` is the default and gets the default representation, so the
+        // single-scale path stays byte-identical.
+        if wanted.len() == 1 && (wanted[0] - 1.0).abs() < 1e-6 {
+            return Ok(Self {
+                variants: Arc::new(Vec::new()),
+                ..self.clone()
+            });
+        }
+
+        let (max_levels, min_level_size) = self.pyramid;
+        let mut variants = Vec::with_capacity(wanted.len());
+        for s in wanted {
+            let image = if (s - 1.0).abs() < 1e-6 {
+                base.clone()
+            } else {
+                crate::resample::resample(base, s).ok_or_else(|| {
+                    crate::Error::InvalidScale(format!(
+                        "'{}': scale {s} produces an empty image",
+                        self.name
+                    ))
+                })?
+            };
+            let count =
+                pyramid::level_count((image.width, image.height), max_levels, min_level_size);
+            variants.push(ScaledLevels {
+                scale: s as f32,
+                levels: pyramid::build(&image, count),
+            });
+        }
+        Ok(Self {
+            variants: Arc::new(variants),
+            ..self.clone()
+        })
+    }
+
     pub fn name(&self) -> &str {
         &self.name
+    }
+
+    /// The name with the searched scales appended when they are not the
+    /// default, for error messages: `icon.png@1.5x`, `icon.png@[1, 1.25, 1.5]x`.
+    pub fn describe(&self) -> String {
+        if self.variants.is_empty() {
+            return self.name.clone();
+        }
+        let scales: Vec<String> = self.scales().iter().map(|s| format!("{s}")).collect();
+        if scales.len() == 1 {
+            format!("{}@{}x", self.name, scales[0])
+        } else {
+            format!("{}@[{}]x", self.name, scales.join(", "))
+        }
     }
 
     pub fn similarity(&self) -> f32 {
@@ -195,6 +348,70 @@ impl Pattern {
         self.target_offset
     }
 
+    /// Width of the base (unscaled) image.
+    pub fn width(&self) -> u32 {
+        self.levels[0].width
+    }
+
+    /// Height of the base (unscaled) image.
+    pub fn height(&self) -> u32 {
+        self.levels[0].height
+    }
+
+    /// The deepest pyramid level over every scale searched, not counting full
+    /// size. The haystack pyramid has to go at least this deep.
+    pub fn max_level(&self) -> u32 {
+        self.search_sets()
+            .iter()
+            .map(|set| set.max_level())
+            .max()
+            .unwrap_or(0)
+    }
+
+    /// A level of the base (unscaled) pyramid.
+    pub fn level(&self, level: u32) -> &Image<'static> {
+        &self.levels[level as usize]
+    }
+
+    /// The scales that are searched, nearest to 1.0 first.
+    pub fn scales(&self) -> Vec<f32> {
+        if self.variants.is_empty() {
+            vec![1.0]
+        } else {
+            self.variants.iter().map(|v| v.scale).collect()
+        }
+    }
+
+    /// Everything the search runs: one set per scale, in tie-break order.
+    ///
+    /// With no variants this is the base pyramid at scale 1.0, borrowed. The
+    /// returned vector only holds references, so this is cheap to call.
+    pub fn search_sets(&self) -> Vec<SearchSet<'_>> {
+        if self.variants.is_empty() {
+            vec![SearchSet {
+                scale: 1.0,
+                levels: &self.levels,
+            }]
+        } else {
+            self.variants
+                .iter()
+                .map(|v| SearchSet {
+                    scale: v.scale,
+                    levels: &v.levels,
+                })
+                .collect()
+        }
+    }
+}
+
+/// One scale's pyramid, borrowed from a [`Pattern`] for the search.
+#[derive(Copy, Clone)]
+pub struct SearchSet<'a> {
+    pub scale: f32,
+    pub levels: &'a [Image<'static>],
+}
+
+impl SearchSet<'_> {
     pub fn width(&self) -> u32 {
         self.levels[0].width
     }
@@ -203,13 +420,8 @@ impl Pattern {
         self.levels[0].height
     }
 
-    /// The number of pyramid levels, not counting full size.
     pub fn max_level(&self) -> u32 {
         self.levels.len() as u32 - 1
-    }
-
-    pub fn level(&self, level: u32) -> &Image<'static> {
-        &self.levels[level as usize]
     }
 }
 

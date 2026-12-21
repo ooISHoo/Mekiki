@@ -28,6 +28,7 @@ knowledge. It is not a development journal.
 - [Windows input reliability](maintenance/windows-input.md)
 - [MCP operational lessons](maintenance/mcp-lessons.md)
 - [Performance decisions](maintenance/performance-decisions.md)
+- [Scale matching findings](maintenance/scale-matching-findings.md)
 - [Testing strategy](testing.md)
 
 ## Editing rules

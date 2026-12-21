@@ -60,3 +60,27 @@ Optimization work must preserve the metric and candidate ordering. Performance
 changes are accepted only after CPU/GPU parity, degenerate inputs, golden
 fixtures, and representative 1080p/4K measurements pass.
 
+## Scale search
+
+Template matching is fixed-scale: a template captured at one display scale
+does not match the same icon drawn at another. Scale support is additive and
+opt-in (`Target::scales`, Rhai `.scale()` / `.scales()`); with no scales
+given, the search is the single-scale one above, byte for byte.
+
+- The **template** is resampled (`core::resample`: area average down,
+  bilinear up, `floor(v * s + 0.5)` sizing), never the screen. Each scale
+  gets its own pyramid and runs the coarse-to-fine search; the matched
+  rectangle takes the scaled size.
+- A single find keeps the best score across scales, ties to the scale
+  nearest 1.0. `find_all` merges overlapping hits from different scales.
+- A scale that shrinks the shorter side below 12px is refused: such
+  templates match noise and can beat the true scale.
+- When a search fails and diagnostics are on, the template is probed at the
+  Windows DPI ratios (`search::DIAGNOSTIC_SCALES`) and the error names the
+  scale that would have passed.
+
+Intended for icons and drawn glyphs. Hinted text and per-size icon bitmaps
+do not scale geometrically; the measurements behind these limits are in
+[scale-matching-findings.md](../maintenance/scale-matching-findings.md), and
+`testdata/golden-scale` and `testdata/golden-dpi` pin the behaviour.
+

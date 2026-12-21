@@ -148,6 +148,32 @@ impl Canvas {
         }
     }
 
+    /// Draw the tile `scale` times larger, smoothly resampled: a vector icon
+    /// redrawn at a higher display scale, as opposed to a blocky enlargement.
+    fn stamp_scaled(&mut self, x: u32, y: u32, size: u32, seed: u32, scale: f32) {
+        let mut tile = Canvas::new(size, size);
+        tile.stamp(0, 0, size, seed);
+        let rgba: Vec<u8> = tile
+            .bgra
+            .chunks_exact(4)
+            .flat_map(|p| [p[2], p[1], p[0], 255])
+            .collect();
+        let img = image::RgbaImage::from_raw(size, size, rgba).unwrap();
+        let big = (size as f32 * scale + 0.5).floor() as u32;
+        let scaled = image::imageops::resize(&img, big, big, image::imageops::FilterType::Triangle);
+        for (dx, dy, px) in scaled.enumerate_pixels() {
+            let (ax, ay) = (x + dx, y + dy);
+            if ax >= self.width || ay >= self.height {
+                continue;
+            }
+            let i = ((ay * self.width + ax) * 4) as usize;
+            self.bgra[i] = px[2];
+            self.bgra[i + 1] = px[1];
+            self.bgra[i + 2] = px[0];
+            self.bgra[i + 3] = 255;
+        }
+    }
+
     fn tile_png(size: u32, seed: u32) -> Vec<u8> {
         let mut c = Canvas::new(size, size);
         c.stamp(0, 0, size, seed);
@@ -171,6 +197,12 @@ struct Fixture {
 }
 
 fn fixture(canvas: Canvas, tiles: &[(&str, u32, u32)]) -> Fixture {
+    fixture_with(canvas, tiles, false)
+}
+
+/// `artifacts` turns the failure diagnostics on, writing under the fixture
+/// directory. Off by default: they cost a brute-force pass per failure.
+fn fixture_with(canvas: Canvas, tiles: &[(&str, u32, u32)], artifacts: bool) -> Fixture {
     let dir = std::env::temp_dir().join(format!(
         "mekiki-script-test-{}",
         std::time::SystemTime::now()
@@ -201,9 +233,10 @@ fn fixture(canvas: Canvas, tiles: &[(&str, u32, u32)]) -> Fixture {
         position: (0, 0),
     };
 
-    // Tighten the waits to keep the tests fast, and write no artifacts.
+    // Tighten the waits to keep the tests fast, and write no artifacts unless
+    // a test is about them.
     let settings = Settings {
-        artifact_dir: None,
+        artifact_dir: artifacts.then(|| dir.join("artifacts")),
         wait_scan_interval: Duration::from_millis(5),
         move_settle: Duration::from_millis(0),
         move_speed: 0.0,
@@ -948,4 +981,86 @@ fn content_addressed_reference_works() {
     let script = format!(r#"target("image:{reference}").similar(0.95).resolve().x"#);
     let x = f.host.eval::<i64>(&script).unwrap();
     assert_eq!(x, 100);
+}
+
+// ---------------------------------------------------------------------------
+// Scale
+// ---------------------------------------------------------------------------
+
+/// An icon drawn at twice its captured size is found with `scale(2.0)`, and
+/// the match takes the scaled size. Without it the same target misses.
+#[test]
+fn scale_finds_an_icon_drawn_larger() {
+    let mut c = Canvas::new(320, 240);
+    c.stamp_scaled(100, 60, 40, 1, 2.0);
+    let f = fixture(c, &[("ok.png", 40, 1)]);
+
+    f.host
+        .run(r#"if target("image:ok.png").similar(0.9).exists() { throw "found at the captured size"; }"#)
+        .unwrap();
+
+    f.host
+        .run(
+            r#"
+            let m = target("image:ok.png").scale(2.0).similar(0.9).resolve();
+            if m.width != 80 || m.height != 80 { throw "size " + m.width + "x" + m.height; }
+            if m.x != 100 || m.y != 60 { throw "position " + m.x + "," + m.y; }
+            target("image:ok.png").scales([1.0, 1.5, 2.0]).similar(0.9).click();
+            "#,
+        )
+        .unwrap();
+
+    // The click lands on the centre of the 80px match: (140, 100).
+    let log = f.log.entries();
+    assert!(log.contains(&"move(140,100)".to_string()), "{log:?}");
+}
+
+#[test]
+fn scale_builders_reject_bad_input() {
+    let f = fixture(Canvas::new(200, 200), &[("ok.png", 40, 1)]);
+
+    let err = f.host.run(r#"target("ocr:x").scale(1.5);"#).unwrap_err();
+    assert!(err.to_string().contains("image"), "{err}");
+
+    // 40px * 0.2 = 8px, below the 12px floor.
+    let err = f
+        .host
+        .run(r#"target("image:ok.png").scale(0.2);"#)
+        .unwrap_err();
+    assert!(err.to_string().contains("12px"), "{err}");
+
+    let err = f
+        .host
+        .run(r#"target("image:ok.png").scales([]);"#)
+        .unwrap_err();
+    assert!(err.to_string().contains("empty"), "{err}");
+
+    let err = f
+        .host
+        .run(r#"target("image:ok.png").scales(["big"]);"#)
+        .unwrap_err();
+    assert!(err.to_string().contains("number"), "{err}");
+
+    // Integers are accepted as scales.
+    f.host
+        .run(r#"target("image:ok.png").scales([1, 2]);"#)
+        .unwrap();
+}
+
+/// When the failure diagnostics run, a miss on a target that is on screen
+/// at another size says so, and names the scale to try.
+#[test]
+fn not_found_message_names_the_scale_that_would_pass() {
+    let mut c = Canvas::new(320, 240);
+    c.stamp_scaled(100, 60, 40, 1, 2.0);
+    let f = fixture_with(c, &[("ok.png", 40, 1)], true);
+
+    let err = f
+        .host
+        .run(r#"target("image:ok.png").similar(0.9).click();"#)
+        .unwrap_err();
+    let msg = err.to_string();
+    assert!(msg.contains("at 2.00x"), "{msg}");
+    assert!(msg.contains(".scale(2.00)"), "{msg}");
+    assert!(msg.contains("candidates.txt"), "{msg}");
 }

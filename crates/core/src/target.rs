@@ -103,7 +103,7 @@ impl Needle {
     /// The name used in error messages.
     pub fn name(&self) -> String {
         match self {
-            Needle::Image(p) => p.name().to_string(),
+            Needle::Image(p) => p.describe(),
             Needle::Text(t) => format!("ocr:{}", t.query()),
             Needle::Ui(u) => format!("ui:{}", u.describe()),
         }
@@ -136,6 +136,16 @@ impl Needle {
             Needle::Image(p) => Needle::Image(p.similar(v)),
             Needle::Text(t) => Needle::Text(t.similar(v)),
             Needle::Ui(u) => Needle::Ui(u.similar(v)),
+        }
+    }
+
+    fn with_scales(&self, scales: &[f64]) -> crate::Result<Self> {
+        match self {
+            Needle::Image(p) => Ok(Needle::Image(p.with_scales(scales)?)),
+            other => Err(crate::Error::InvalidScale(format!(
+                "'{}' is not an image; only image targets can be searched at another scale",
+                other.name()
+            ))),
         }
     }
 
@@ -236,6 +246,20 @@ impl Target {
     pub fn similar(mut self, similar: f32) -> Self {
         self.needle = self.needle.with_similar(similar);
         self
+    }
+
+    /// Search the image at other scales as well as, or instead of, the one
+    /// it was captured at. See [`Pattern::with_scales`]; the list replaces
+    /// the scales searched. Only the primary needle is affected.
+    ///
+    /// # Errors
+    ///
+    /// [`crate::Error::InvalidScale`] for a non-image target, a scale that is
+    /// not a positive number, or one that would shrink the template below
+    /// [`crate::model::MIN_SCALED_SIDE`].
+    pub fn scales(mut self, scales: &[f64]) -> crate::Result<Self> {
+        self.needle = self.needle.with_scales(scales)?;
+        Ok(self)
     }
 
     /// Shift the click point away from the centre of the rectangle.

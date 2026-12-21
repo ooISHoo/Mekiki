@@ -245,6 +245,7 @@ win.type_text("text without another click");
 | Scope to a window | `window("exe=notepad.exe")`, then `win.target(...)` |
 | Act | `.click()` `.right_click()` `.middle_click()` `.double_click()` `.hover()` `.type_text(text)` `.press("ctrl+s")` `.scroll(h, v)` `.drag_to(other)` |
 | Tune one target | `.similar(0.9)` `.timeout(5000)` `.offset(dx, dy)` `.force()` |
+| Another display scale | `.scale(1.5)` one ratio, `.scales([1.0, 1.25, 1.5])` candidates — icons and drawn glyphs only; a failed search names the scale that would have passed |
 | Tune typing | `set_type_chunk(n)` characters per send, `set_type_interval(ms)` between them — lower the chunk or raise the interval for an app that drops characters |
 | Tune mouse timing | `set_click_hold(ms)` press length, `set_double_click_interval(ms)`, `set_move_settle(ms)` wait after the pointer arrives, `set_move_speed(px_per_s)` (`0` = instant) — raise the hold for an app that ignores short presses |
 | Software cursor | `set_recheck(false)` for the script, `.recheck(true)` per target that may move — required when the app paints its own cursor over the target after `hover` |

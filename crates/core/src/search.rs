@@ -9,7 +9,7 @@ use mekiki_matching::{
     find_matches,
 };
 
-use crate::model::Pattern;
+use crate::model::{Pattern, SearchSet};
 use crate::pyramid;
 
 /// Search tuning values.
@@ -82,13 +82,41 @@ impl Default for SearchParams {
     }
 }
 
+/// One hit of a single search set, in full-size haystack coordinates.
+///
+/// Internal: it does not know which scale it came from. [`find`] turns these
+/// into [`Hit`]s.
+#[derive(Copy, Clone, Debug, PartialEq)]
+pub(crate) struct RawHit {
+    pub x: u32,
+    pub y: u32,
+    pub score: f32,
+}
+
 /// One hit, in full-size haystack coordinates.
 #[derive(Copy, Clone, Debug, PartialEq)]
 pub struct Hit {
     pub x: u32,
     pub y: u32,
     pub score: f32,
+    /// The scale of the pattern variant that matched (1.0 for the base).
+    pub scale: f32,
+    /// The size of the matched rectangle: the pattern at that scale.
+    pub width: u32,
+    pub height: u32,
 }
+
+impl Hit {
+    fn overlaps(&self, other: &Hit) -> bool {
+        (self.x as i64 - other.x as i64).abs() < self.width.max(other.width) as i64
+            && (self.y as i64 - other.y as i64).abs() < self.height.max(other.height) as i64
+    }
+}
+
+/// The scales probed by the failure diagnostics when a target is not found:
+/// the ratios between Windows display scales (100/125/150/175/200%) plus the
+/// 2:3 and 3:2 between 100% and 150%.
+pub const DIAGNOSTIC_SCALES: [f64; 6] = [0.5, 2.0 / 3.0, 0.8, 1.25, 1.5, 2.0];
 
 /// Whether matching runs on the GPU or the CPU.
 ///
@@ -163,10 +191,10 @@ pub fn build_haystack_pyramid(haystack: &Image<'_>, levels: u32) -> Vec<Image<'s
 ///
 /// Capped by the needle's level count, checking at each level that the haystack
 /// is larger than the needle.
-fn usable_levels(haystack: (u32, u32), pattern: &Pattern) -> u32 {
-    let mut levels = pattern.max_level();
+fn usable_levels(haystack: (u32, u32), set: &SearchSet<'_>) -> u32 {
+    let mut levels = set.max_level();
     while levels > 0 {
-        let n = pattern.level(levels);
+        let n = &set.levels[levels as usize];
         let hw = haystack.0 >> levels;
         let hh = haystack.1 >> levels;
         if hw >= n.width && hh >= n.height {
@@ -182,6 +210,17 @@ fn usable_levels(haystack: (u32, u32), pattern: &Pattern) -> u32 {
 /// When `want_all` is true, every non-overlapping match is returned (the
 /// equivalent of `findAll`). When false, only the best-scoring one.
 ///
+/// A pattern with scaled variants ([`Pattern::with_scales`]) is searched once
+/// per scale and the results merged. For a single find the best score wins,
+/// with a tie going to the scale nearest 1.0 (the order
+/// [`Pattern::search_sets`] returns). For `findAll`, hits from different
+/// scales that overlap are reduced to the better-scoring one.
+///
+/// A plain maximum across scales is known to be fooled by small templates
+/// (`docs/maintenance/scale-matching-findings.md`), which is why scales that
+/// shrink a template below [`crate::model::MIN_SCALED_SIDE`] are refused
+/// upstream rather than searched here.
+///
 /// The returned coordinates are in the full-size haystack.
 pub fn find(
     matcher: &mut Matcher,
@@ -190,18 +229,67 @@ pub fn find(
     params: &SearchParams,
     want_all: bool,
 ) -> Vec<Hit> {
-    let base = &haystack_levels[0];
-    let levels =
-        usable_levels((base.width, base.height), pattern).min(haystack_levels.len() as u32 - 1);
-
-    if levels == 0 {
-        return full_search(
+    let sets = pattern.search_sets();
+    let mut all: Vec<Hit> = Vec::new();
+    for set in &sets {
+        let raw = find_set(
             matcher,
-            base,
-            pattern.level(0),
+            haystack_levels,
+            set,
             pattern.similarity(),
+            pattern.name(),
+            params,
             want_all,
         );
+        all.extend(raw.into_iter().map(|r| Hit {
+            x: r.x,
+            y: r.y,
+            score: r.score,
+            scale: set.scale,
+            width: set.width(),
+            height: set.height(),
+        }));
+    }
+    if sets.len() == 1 {
+        return all;
+    }
+
+    // Stable: equal scores keep the set order, nearest to 1.0 first.
+    all.sort_by(|a, b| {
+        b.score
+            .partial_cmp(&a.score)
+            .unwrap_or(std::cmp::Ordering::Equal)
+    });
+    if !want_all {
+        all.truncate(1);
+        return all;
+    }
+    let mut kept: Vec<Hit> = Vec::new();
+    for hit in all {
+        if !kept.iter().any(|k| k.overlaps(&hit)) {
+            kept.push(hit);
+        }
+    }
+    kept
+}
+
+/// The coarse-to-fine search for one scale of the pattern.
+#[allow(clippy::too_many_arguments)]
+fn find_set(
+    matcher: &mut Matcher,
+    haystack_levels: &[Image<'static>],
+    set: &SearchSet<'_>,
+    similarity: f32,
+    name: &str,
+    params: &SearchParams,
+    want_all: bool,
+) -> Vec<RawHit> {
+    let base = &haystack_levels[0];
+    let levels =
+        usable_levels((base.width, base.height), set).min(haystack_levels.len() as u32 - 1);
+
+    if levels == 0 {
+        return full_search(matcher, base, &set.levels[0], similarity, want_all);
     }
 
     // --- coarse search ---
@@ -218,13 +306,12 @@ pub fn find(
     let coarse_threshold = if want_all {
         params.coarse_floor
     } else {
-        (pattern.similarity() - params.coarse_drop_per_level * levels as f32)
-            .max(params.coarse_floor)
+        (similarity - params.coarse_drop_per_level * levels as f32).max(params.coarse_floor)
     };
     let coarse = full_search(
         matcher,
         &haystack_levels[levels as usize],
-        pattern.level(levels),
+        &set.levels[levels as usize],
         coarse_threshold,
         // Collect several candidates even when this is not findAll: the best
         // at a coarse level is not necessarily the best at full size.
@@ -235,14 +322,16 @@ pub fn find(
         return fallback(
             matcher,
             base,
-            pattern,
+            set,
+            similarity,
+            name,
             params,
             want_all,
             "no candidate from the coarse search",
         );
     }
 
-    let mut candidates: Vec<Hit> = coarse;
+    let mut candidates: Vec<RawHit> = coarse;
     candidates.truncate(if want_all {
         params.candidates.max(64)
     } else {
@@ -252,7 +341,7 @@ pub fn find(
     // --- refinement ---
     for level in (0..levels).rev() {
         let hay = &haystack_levels[level as usize];
-        let needle = pattern.level(level);
+        let needle = &set.levels[level as usize];
         // Coordinates double per level, so the window covers that error (up to
         // 1 pixel, which becomes 2 after doubling) plus the margin. The window
         // size is constant across candidates so the matcher's GPU buffers are
@@ -278,7 +367,7 @@ pub fn find(
                 continue;
             };
             let e = find_extremes(&scores);
-            refined.push(Hit {
+            refined.push(RawHit {
                 x: ox + e.max_value_location.0,
                 y: oy + e.max_value_location.1,
                 score: e.max_value,
@@ -288,7 +377,7 @@ pub fn find(
     }
 
     // --- finish ---
-    candidates.retain(|h| h.score >= pattern.similarity());
+    candidates.retain(|h| h.score >= similarity);
     candidates.sort_by(|a, b| {
         b.score
             .partial_cmp(&a.score)
@@ -299,7 +388,9 @@ pub fn find(
         return fallback(
             matcher,
             base,
-            pattern,
+            set,
+            similarity,
+            name,
             params,
             want_all,
             "refinement did not clear the threshold",
@@ -307,7 +398,7 @@ pub fn find(
     }
 
     if want_all {
-        dedupe_overlapping(candidates, (pattern.width(), pattern.height()))
+        dedupe_overlapping(candidates, (set.width(), set.height()))
     } else {
         candidates.truncate(1);
         candidates
@@ -315,32 +406,28 @@ pub fn find(
 }
 
 /// Re-check at full size when the pyramid search came back empty.
+#[allow(clippy::too_many_arguments)]
 fn fallback(
     matcher: &mut Matcher,
     base: &Image<'_>,
-    pattern: &Pattern,
+    set: &SearchSet<'_>,
+    similarity: f32,
+    name: &str,
     params: &SearchParams,
     want_all: bool,
     reason: &str,
-) -> Vec<Hit> {
+) -> Vec<RawHit> {
     if !params.full_search_fallback {
         return Vec::new();
     }
-    let hits = full_search(
-        matcher,
-        base,
-        pattern.level(0),
-        pattern.similarity(),
-        want_all,
-    );
+    let hits = full_search(matcher, base, &set.levels[0], similarity, want_all);
     if !hits.is_empty() {
         // Reaching here means the pattern does not survive shrinking (it holds
         // only high-frequency content). Leave a hint for tuning rather than
         // silently getting slower.
         log::debug!(
-            "'{}': {reason}, but {} found at full size. \
+            "'{name}': {reason}, but {} found at full size. \
              The pattern does not survive shrinking, so the pyramid search is not helping",
-            pattern.name(),
             hits.len()
         );
     }
@@ -354,7 +441,7 @@ fn full_search(
     needle: &Image<'_>,
     threshold: f32,
     want_all: bool,
-) -> Vec<Hit> {
+) -> Vec<RawHit> {
     let Some(scores) = matcher.run(haystack, needle) else {
         return Vec::new();
     };
@@ -364,7 +451,7 @@ fn full_search(
         if e.max_value < threshold {
             return Vec::new();
         }
-        return vec![Hit {
+        return vec![RawHit {
             x: e.max_value_location.0,
             y: e.max_value_location.1,
             score: e.max_value,
@@ -374,7 +461,7 @@ fn full_search(
     let opts = NmsOptions::similar(threshold).with_max_results(256);
     find_matches(&scores, (needle.width, needle.height), &opts)
         .into_iter()
-        .map(|m| Hit {
+        .map(|m| RawHit {
             x: m.x,
             y: m.y,
             score: m.score,
@@ -387,8 +474,8 @@ fn full_search(
 /// Two candidates that were neighbours at a coarse level can settle on the same
 /// position once refined. Walk them in score order and drop any that overlaps a
 /// rectangle already kept.
-fn dedupe_overlapping(hits: Vec<Hit>, size: (u32, u32)) -> Vec<Hit> {
-    let mut kept: Vec<Hit> = Vec::new();
+fn dedupe_overlapping(hits: Vec<RawHit>, size: (u32, u32)) -> Vec<RawHit> {
+    let mut kept: Vec<RawHit> = Vec::new();
     for hit in hits {
         let overlaps = kept.iter().any(|k| {
             let dx = (k.x as i64 - hit.x as i64).abs();
@@ -728,17 +815,17 @@ mod tests {
     #[test]
     fn dedupe_keeps_only_non_overlapping() {
         let hits = vec![
-            Hit {
+            RawHit {
                 x: 100,
                 y: 100,
                 score: 0.99,
             },
-            Hit {
+            RawHit {
                 x: 105,
                 y: 102,
                 score: 0.98,
             }, // overlapping
-            Hit {
+            RawHit {
                 x: 200,
                 y: 100,
                 score: 0.97,

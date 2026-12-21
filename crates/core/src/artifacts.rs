@@ -15,7 +15,7 @@ use mekiki_matching::Image;
 use crate::model::Match;
 
 /// The list of files that were written.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct FailureArtifacts {
     /// The capture taken at the moment of failure.
     pub screen: PathBuf,
@@ -25,6 +25,37 @@ pub struct FailureArtifacts {
     pub annotated: Option<PathBuf>,
     /// The list of top candidates (rank, position, score).
     pub candidates: Option<PathBuf>,
+    /// The best score at each other scale probed
+    /// ([`crate::search::DIAGNOSTIC_SCALES`]). Empty for a text target.
+    pub scale_sweep: Vec<ScaleProbe>,
+}
+
+/// The best match of the template resampled to one scale, from the failure
+/// diagnostics. Tells a script author whether the target is on screen at a
+/// different size than it was captured at.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ScaleProbe {
+    pub scale: f32,
+    pub score: f32,
+    /// Top-left of the best match, in screen coordinates.
+    pub x: i32,
+    pub y: i32,
+}
+
+impl FailureArtifacts {
+    /// The other scale that would have passed the threshold, if any: the
+    /// best-scoring probe at or above `required`.
+    pub fn passing_scale(&self, required: f32) -> Option<ScaleProbe> {
+        self.scale_sweep
+            .iter()
+            .filter(|p| p.score >= required)
+            .copied()
+            .max_by(|a, b| {
+                a.score
+                    .partial_cmp(&b.score)
+                    .unwrap_or(std::cmp::Ordering::Equal)
+            })
+    }
 }
 
 impl std::fmt::Display for FailureArtifacts {
@@ -132,6 +163,7 @@ fn draw_rect(buf: &mut image::RgbaImage, x: i32, y: i32, w: u32, h: u32, color: 
 pub(crate) fn save_candidates(
     candidates: &[Match],
     required: f32,
+    sweep: &[ScaleProbe],
     path: &Path,
 ) -> std::io::Result<()> {
     let mut s = format!("required score: {required:.4}\n\nrank  position          score\n");
@@ -151,6 +183,23 @@ pub(crate) fn save_candidates(
                 ""
             }
         ));
+    }
+    if !sweep.is_empty() {
+        s.push_str("\nbest at other scales (template resampled)\nscale  position          score\n");
+        for p in sweep {
+            s.push_str(&format!(
+                "{:>5.2}  {:>6},{:<6} {:>8.4}{}\n",
+                p.scale,
+                p.x,
+                p.y,
+                p.score,
+                if p.score >= required {
+                    "  <- would pass: try .scale()"
+                } else {
+                    ""
+                }
+            ));
+        }
     }
     std::fs::write(path, s)
 }

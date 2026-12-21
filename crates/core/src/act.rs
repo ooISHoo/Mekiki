@@ -737,8 +737,8 @@ impl Mekiki {
                             Rect::new(
                                 frame.origin.0 + h.x as i32,
                                 frame.origin.1 + h.y as i32,
-                                pattern.width(),
-                                pattern.height(),
+                                h.width,
+                                h.height,
                             ),
                             h.score,
                         )
@@ -1182,16 +1182,19 @@ impl Mekiki {
         waited: Duration,
     ) -> Error {
         let artifacts = self.write_failure_artifacts(target);
+        let required = target.needle.similarity();
+        let scale_hint = artifacts.as_ref().and_then(|a| a.passing_scale(required));
 
         Error::NotFound(Box::new(FindFailed {
             pattern: target.describe(),
             region: target.region.rect,
             best_score: attempt.best_score,
-            required: target.needle.similarity(),
+            required,
             waited,
             anchor_missing: attempt.anchor_missing.clone(),
             unstable: attempt.unstable,
             filtered_out: attempt.filtered_out,
+            scale_hint,
             artifacts,
         }))
     }

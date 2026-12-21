@@ -1,0 +1,27 @@
+{
+  "percent": 200,
+  "scale": 2,
+  "size": [800, 600],
+  "luma": "0.299 R + 0.587 G + 0.114 B, rounded",
+  "elements": [
+    {"name": "menu_file", "kind": "text", "rect": [16, 8, 94, 32]},
+    {"name": "menu_edit", "kind": "text", "rect": [138, 8, 74, 32]},
+    {"name": "menu_view", "kind": "text", "rect": [240, 8, 77, 32]},
+    {"name": "menu_help", "kind": "text", "rect": [346, 8, 89, 32]},
+    {"name": "icon_folder16", "kind": "icon", "rect": [16, 60, 32, 32]},
+    {"name": "icon_doc16", "kind": "icon", "rect": [64, 60, 32, 32]},
+    {"name": "icon_drive16", "kind": "icon", "rect": [112, 60, 32, 32]},
+    {"name": "icon_printer32", "kind": "icon", "rect": [192, 52, 64, 64]},
+    {"name": "vec_gear", "kind": "vector", "rect": [300, 56, 48, 48]},
+    {"name": "vec_lens", "kind": "vector", "rect": [360, 56, 48, 48]},
+    {"name": "vec_arrow", "kind": "vector", "rect": [420, 56, 48, 48]},
+    {"name": "text_latin", "kind": "text", "rect": [16, 140, 660, 32]},
+    {"name": "text_digits", "kind": "text", "rect": [16, 180, 480, 32]},
+    {"name": "text_jp", "kind": "text", "rect": [16, 220, 301, 32]},
+    {"name": "label_name", "kind": "text", "rect": [16, 300, 85, 32]},
+    {"name": "edit_name", "kind": "edit", "rect": [140, 292, 400, 48]},
+    {"name": "edit_value", "kind": "text", "rect": [152, 300, 97, 32]},
+    {"name": "btn_ok", "kind": "button", "rect": [460, 524, 140, 52]},
+    {"name": "btn_cancel", "kind": "button", "rect": [620, 524, 160, 52]}
+  ]
+}

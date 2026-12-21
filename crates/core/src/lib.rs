@@ -41,6 +41,7 @@ pub mod expect;
 pub mod interrupt;
 pub mod model;
 pub mod pyramid;
+pub mod resample;
 pub mod search;
 pub mod target;
 
@@ -56,7 +57,7 @@ use mekiki_overlay::{Overlay, OverlayError};
 use mekiki_uia::{ElementFinder, UiaError};
 
 pub use act::{Act, Actionability, ChangeDetection, TextLine, UiItem, UiValue};
-pub use artifacts::FailureArtifacts;
+pub use artifacts::{FailureArtifacts, ScaleProbe};
 pub use expect::{AssertionFailed, Expect};
 pub use interrupt::{Interrupt, RunState};
 pub use mekiki_capture::{
@@ -206,6 +207,10 @@ pub struct FindFailed {
     pub unstable: bool,
     /// How many candidates were dropped by the anchor-relative geometry.
     pub filtered_out: usize,
+    /// Another scale at which the template would have passed the threshold.
+    /// Only set when the failure diagnostics ran (an artifact directory is
+    /// configured) and the target is an image.
+    pub scale_hint: Option<ScaleProbe>,
     pub artifacts: Option<FailureArtifacts>,
 }
 
@@ -245,6 +250,14 @@ impl fmt::Display for FindFailed {
                 self.filtered_out
             )?;
         }
+        if let Some(h) = &self.scale_hint {
+            write!(
+                f,
+                "\n  at {:.2}x the template scores {:.4} at ({}, {}): the target may be drawn at \
+                 another display scale. .scale({:.2}) searches at that size",
+                h.scale, h.score, h.x, h.y, h.scale
+            )?;
+        }
         if let Some(a) = &self.artifacts {
             write!(f, "\n  diagnostic files: {a}")?;
         }
@@ -278,6 +291,10 @@ pub enum Error {
     /// defence merely returns an all-zero map, which tells the user nothing
     /// about the cause, so this is an explicit error at load time.
     FlatPattern(String),
+    /// A scale handed to `Target::scales` cannot be searched: not a positive
+    /// number, or it would shrink the template below
+    /// [`model::MIN_SCALED_SIDE`].
+    InvalidScale(String),
     /// A stop was requested from outside. This is not a failure, so callers
     /// should treat it as "stopped" rather than as an error.
     Interrupted,
@@ -298,6 +315,7 @@ impl fmt::Display for Error {
                 f,
                 "the template has no texture: {name} (a near-blank image cannot be searched for)"
             ),
+            Self::InvalidScale(e) => write!(f, "cannot search at that scale: {e}"),
             Self::Interrupted => write!(f, "stopped"),
         }
     }
@@ -1073,11 +1091,39 @@ impl Mekiki {
                 heatmap: None,
                 annotated: None,
                 candidates: None,
+                scale_sweep: Vec::new(),
             });
         };
 
         let haystack = Image::new(frame.to_luma_f32(), frame.width, frame.height);
         let scores = self.matcher.score_map(&haystack, pattern.level(0));
+
+        // Probe the other display scales. Only paid on failure, like the heat
+        // map, and it answers the question the heat map cannot: is the target
+        // there, just drawn at another size? Scales already searched are
+        // skipped, as are ones the template cannot take.
+        let searched = pattern.scales();
+        let scale_sweep: Vec<ScaleProbe> = search::DIAGNOSTIC_SCALES
+            .iter()
+            .filter(|&&s| !searched.iter().any(|v| (f64::from(*v) - s).abs() < 1e-6))
+            .filter_map(|&s| {
+                let template = resample::resample(pattern.level(0), s)?;
+                if template.width.min(template.height) < model::MIN_SCALED_SIDE
+                    || template.width > frame.width
+                    || template.height > frame.height
+                {
+                    return None;
+                }
+                let map = self.matcher.score_map(&haystack, &template)?;
+                let e = mekiki_matching::find_extremes(&map);
+                Some(ScaleProbe {
+                    scale: s as f32,
+                    score: e.max_value,
+                    x: frame.origin.0 + e.max_value_location.0 as i32,
+                    y: frame.origin.1 + e.max_value_location.1 as i32,
+                })
+            })
+            .collect();
 
         let heatmap = scores.as_ref().and_then(|map| {
             let path = dir.join(format!("{stem}-heatmap.png"));
@@ -1129,7 +1175,8 @@ impl Mekiki {
 
         let list = {
             let path = dir.join(format!("{stem}-candidates.txt"));
-            match artifacts::save_candidates(&candidates, pattern.similarity(), &path) {
+            match artifacts::save_candidates(&candidates, pattern.similarity(), &scale_sweep, &path)
+            {
                 Ok(()) => Some(path),
                 Err(e) => {
                     log::warn!("cannot write the candidate list: {e}");
@@ -1143,6 +1190,7 @@ impl Mekiki {
             heatmap,
             annotated,
             candidates: list,
+            scale_sweep,
         })
     }
 }
@@ -1240,6 +1288,7 @@ mod tests {
             anchor_missing: None,
             unstable: false,
             filtered_out: 0,
+            scale_hint: None,
             artifacts: None,
         };
         let msg = f.to_string();
@@ -1261,6 +1310,7 @@ mod tests {
             anchor_missing: Some("label.png".into()),
             unstable: false,
             filtered_out: 0,
+            scale_hint: None,
             artifacts: None,
         };
         let msg = f.to_string();
@@ -1279,6 +1329,7 @@ mod tests {
             anchor_missing: None,
             unstable: true,
             filtered_out: 0,
+            scale_hint: None,
             artifacts: None,
         };
         assert!(f.to_string().contains("force()"), "{f}");
@@ -1295,6 +1346,7 @@ mod tests {
             anchor_missing: None,
             unstable: false,
             filtered_out: 3,
+            scale_hint: None,
             artifacts: None,
         };
         let msg = f.to_string();

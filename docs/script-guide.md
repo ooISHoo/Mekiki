@@ -296,6 +296,21 @@ set_move_speed(0);        // skip the movement and jump instantly
 Ordinary Windows applications are generally fine with `0` (instant movement). Where you operate menus or
 tooltips that open in response to the pointer arriving, it is safer to leave the default.
 
+## 10a. Images drawn at another display scale
+
+An image captured at 100% does not match the same icon drawn at 150%: the template is the wrong size.
+When the ratio is known, search at that scale; when it is not, list the candidates. A failed search
+tells you in its message which other scale would have passed, so start from that number.
+
+```rhai
+win.target("icon.png").scale(1.5).click();                 // the screen is at 150% of the capture
+win.target("icon.png").scales([1.0, 1.25, 1.5]).click();   // try these, keep the best
+```
+
+This is for icons and drawn glyphs. Text does not survive scaling (hinting changes the letter widths
+at each size), so keep using `ocr:` or `ui:` for labels. A scale that would shrink the template
+below 12px on its shorter side is refused: such a small template matches noise.
+
 ## 11. When it does not work
 
 **Read the error message.** When an image or text is not found, the log shows something like this.
@@ -369,6 +384,7 @@ win.type_text("text")  win.press("enter")
 // Narrowing
 .first()  .last()  .nth(i)  .best()  .or("ocr:Save")  .similar(0.8)  .timeout(5000)  .force()
 .right_of("ocr:Label", 200)  .left_of(...)  .above(...)  .below(...)  .near(...)
+.scale(1.5)  .scales([1.0, 1.25, 1.5])   // image drawn at another display scale (icons only)
 
 // Waiting and verifying
 expect(t).to_appear(ms)  .to_vanish(ms)  .to_have_count(n, ms)  .to_have_count_at_least(n, ms)
