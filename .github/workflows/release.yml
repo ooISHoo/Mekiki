@@ -2,11 +2,12 @@ name: Release
 
 # Builds the Windows installers and attaches them to a GitHub Release.
 #
-# Triggered by pushing a tag such as v0.0.1, or by hand from the Actions tab
-# (which only uploads the installers as a workflow artifact, so a build can be
-# checked without creating a release). The tag must match the product version
-# in ide/src-tauri/tauri.conf.json; scripts/build-installer.bat names the
-# artifacts after that version.
+# Triggered by pushing a tag such as v0.0.1, or by hand from the Actions tab.
+# A manual run on a branch only uploads the installers as a workflow artifact,
+# so a build can be checked without creating a release; a manual run on a tag
+# behaves like the tag push and (re)creates the draft release for that tag.
+# The tag must match the product version in ide/src-tauri/tauri.conf.json;
+# scripts/build-installer.bat names the artifacts after that version.
 #
 # The release is created as a draft so the release notes can be written before
 # anything becomes public.
@@ -32,7 +33,7 @@ jobs:
       - uses: actions/checkout@v5
 
       - name: Check that the tag matches the product version
-        if: github.event_name == 'push'
+        if: startsWith(github.ref, 'refs/tags/')
         shell: pwsh
         run: |
           $version = (Get-Content ide/src-tauri/tauri.conf.json | ConvertFrom-Json).version
@@ -71,7 +72,7 @@ jobs:
           if-no-files-found: error
 
       - name: Create the draft release
-        if: github.event_name == 'push'
+        if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2
         with:
           draft: true
