@@ -2,7 +2,26 @@
 
 - 起票: 2026-12-21（`done/save-path-redesign.md` の調査で発見）
 - 最終照合: 2026-12-21
-- **ステータス: 提案** — 種別: 挙動 / 優先度: 中
+- **ステータス: 完了（2026-12-21）** — 種別: 挙動 / 優先度: 中
+
+## 結果
+
+ヒント計算を診断ファイルの書き込みから切り離し、画像ターゲットの失敗では**常に**計算する（設定は設けない）。
+
+- `Mekiki::diagnose_failure`（`crates/core/src/lib.rs`）が 1 回キャプチャし、スケール探索
+  （`probe_scales`）→ ヒント → ファイル書き込み（`write_failure_files`、`artifact_dir` があるときだけ）の順に行う。
+  `find_failed` はこれを呼ぶだけになった
+- 設定にしなかった理由: CLI / MCP / IDE はどれも診断を有効にしているので、実ホストでは
+  もともとこのコストを払っていた。新たに払うのは `artifact_dir: None` の利用者（テスト等）だけで、
+  それも失敗時に一度だけ
+- ディレクトリが作れない・書けない場合も、ヒントは出る。テキスト / `ui:` ターゲットで
+  `artifact_dir` も無いときはキャプチャ自体を省く
+- テスト: `not_found_message_names_the_scale_even_without_diagnostic_files`（`crates/scripting/tests/script.rs`）
+- `docs/architecture/matching.md` の記述を更新
+
+以下は起票時の内容。
+
+---
 
 ## 現状
 

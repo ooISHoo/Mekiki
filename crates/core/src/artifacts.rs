@@ -46,16 +46,21 @@ impl FailureArtifacts {
     /// The other scale that would have passed the threshold, if any: the
     /// best-scoring probe at or above `required`.
     pub fn passing_scale(&self, required: f32) -> Option<ScaleProbe> {
-        self.scale_sweep
-            .iter()
-            .filter(|p| p.score >= required)
-            .copied()
-            .max_by(|a, b| {
-                a.score
-                    .partial_cmp(&b.score)
-                    .unwrap_or(std::cmp::Ordering::Equal)
-            })
+        passing_scale(&self.scale_sweep, required)
     }
+}
+
+/// The best-scoring probe at or above `required`, if any.
+pub(crate) fn passing_scale(sweep: &[ScaleProbe], required: f32) -> Option<ScaleProbe> {
+    sweep
+        .iter()
+        .filter(|p| p.score >= required)
+        .copied()
+        .max_by(|a, b| {
+            a.score
+                .partial_cmp(&b.score)
+                .unwrap_or(std::cmp::Ordering::Equal)
+        })
 }
 
 impl std::fmt::Display for FailureArtifacts {

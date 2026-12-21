@@ -1181,9 +1181,8 @@ impl Mekiki {
         attempt: &Attempt,
         waited: Duration,
     ) -> Error {
-        let artifacts = self.write_failure_artifacts(target);
         let required = target.needle.similarity();
-        let scale_hint = artifacts.as_ref().and_then(|a| a.passing_scale(required));
+        let (scale_hint, artifacts) = self.diagnose_failure(target);
 
         Error::NotFound(Box::new(FindFailed {
             pattern: target.describe(),

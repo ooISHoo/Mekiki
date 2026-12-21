@@ -1065,6 +1065,24 @@ fn not_found_message_names_the_scale_that_would_pass() {
     assert!(msg.contains("candidates.txt"), "{msg}");
 }
 
+/// The scale hint is how to fix the script, not a diagnostic file: it must
+/// survive diagnostics being off (or the directory being unwritable).
+#[test]
+fn not_found_message_names_the_scale_even_without_diagnostic_files() {
+    let mut c = Canvas::new(320, 240);
+    c.stamp_scaled(100, 60, 40, 1, 2.0);
+    let f = fixture(c, &[("ok.png", 40, 1)]);
+
+    let err = f
+        .host
+        .run(r#"target("image:ok.png").similar(0.9).click();"#)
+        .unwrap_err();
+    let msg = err.to_string();
+    assert!(msg.contains(".scale(2.00)"), "{msg}");
+    assert!(!msg.contains("diagnostic files"), "{msg}");
+    assert!(!f.dir.join("artifacts").exists());
+}
+
 // ---------------------------------------------------------------------------
 // Relative paths resolve from the base, not the working directory
 // ---------------------------------------------------------------------------

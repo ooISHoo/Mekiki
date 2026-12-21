@@ -208,8 +208,7 @@ pub struct FindFailed {
     /// How many candidates were dropped by the anchor-relative geometry.
     pub filtered_out: usize,
     /// Another scale at which the template would have passed the threshold.
-    /// Only set when the failure diagnostics ran (an artifact directory is
-    /// configured) and the target is an image.
+    /// Set for image targets whether or not diagnostic files are written.
     pub scale_hint: Option<ScaleProbe>,
     pub artifacts: Option<FailureArtifacts>,
 }
@@ -1047,10 +1046,102 @@ impl Mekiki {
     // Failure artifacts
     // -----------------------------------------------------------------------
 
-    /// Write out diagnostic material for a failure. Failures here are
-    /// swallowed: replacing the real error with a diagnostics error would
-    /// defeat the purpose.
+    /// Write out diagnostic material for a failure, for the assertion paths
+    /// that report files but no scale hint.
     pub(crate) fn write_failure_artifacts(&mut self, target: &Target) -> Option<FailureArtifacts> {
+        self.settings.artifact_dir.as_ref()?;
+        self.diagnose_failure(target).1
+    }
+
+    /// Diagnose a failed search: the display scale at which the template would
+    /// have passed, and the diagnostic files when an artifact directory is
+    /// configured.
+    ///
+    /// **The scale hint does not depend on the files.** It tells the script
+    /// author how to fix the script (`.scale(2.00)`), so it must not vanish
+    /// because diagnostics are off or the directory is read-only. Failures in
+    /// here are swallowed: replacing the real error with a diagnostics error
+    /// would defeat the purpose.
+    pub(crate) fn diagnose_failure(
+        &mut self,
+        target: &Target,
+    ) -> (Option<ScaleProbe>, Option<FailureArtifacts>) {
+        let pattern = target.pattern().cloned();
+        // Nothing to compute and nowhere to write: skip the capture.
+        if pattern.is_none() && self.settings.artifact_dir.is_none() {
+            return (None, None);
+        }
+
+        let frame = match self.capture.capture_rect(target.region.rect) {
+            Ok(f) => f,
+            Err(e) => {
+                log::warn!("failed to capture for the failure diagnostics: {e}");
+                return (None, None);
+            }
+        };
+        let haystack = pattern
+            .as_ref()
+            .map(|_| Image::new(frame.to_luma_f32(), frame.width, frame.height));
+
+        let scale_sweep = match (&pattern, &haystack) {
+            (Some(p), Some(h)) => self.probe_scales(p, h, &frame),
+            _ => Vec::new(),
+        };
+        let scale_hint = artifacts::passing_scale(&scale_sweep, target.needle.similarity());
+
+        let files = self.write_failure_files(
+            target,
+            &frame,
+            pattern.as_ref().zip(haystack.as_ref()),
+            scale_sweep,
+        );
+        (scale_hint, files)
+    }
+
+    /// Probe the other display scales: the best score of the template
+    /// resampled to each of [`search::DIAGNOSTIC_SCALES`]. Only paid on
+    /// failure, and it answers the question the heat map cannot: is the target
+    /// there, just drawn at another size? Scales already searched are skipped,
+    /// as are ones the template cannot take.
+    fn probe_scales(
+        &mut self,
+        pattern: &Pattern,
+        haystack: &Image<'_>,
+        frame: &mekiki_capture::Frame,
+    ) -> Vec<ScaleProbe> {
+        let searched = pattern.scales();
+        search::DIAGNOSTIC_SCALES
+            .iter()
+            .filter(|&&s| !searched.iter().any(|v| (f64::from(*v) - s).abs() < 1e-6))
+            .filter_map(|&s| {
+                let template = resample::resample(pattern.level(0), s)?;
+                if template.width.min(template.height) < model::MIN_SCALED_SIDE
+                    || template.width > frame.width
+                    || template.height > frame.height
+                {
+                    return None;
+                }
+                let map = self.matcher.score_map(haystack, &template)?;
+                let e = mekiki_matching::find_extremes(&map);
+                Some(ScaleProbe {
+                    scale: s as f32,
+                    score: e.max_value,
+                    x: frame.origin.0 + e.max_value_location.0 as i32,
+                    y: frame.origin.1 + e.max_value_location.1 as i32,
+                })
+            })
+            .collect()
+    }
+
+    /// Write the diagnostic files for a failure into the artifact directory.
+    /// `None` when no directory is configured or it cannot be written.
+    fn write_failure_files(
+        &mut self,
+        target: &Target,
+        frame: &mekiki_capture::Frame,
+        image: Option<(&Pattern, &Image<'_>)>,
+        scale_sweep: Vec<ScaleProbe>,
+    ) -> Option<FailureArtifacts> {
         let dir = self.settings.artifact_dir.clone()?;
         if let Err(e) = std::fs::create_dir_all(&dir) {
             log::warn!(
@@ -1066,26 +1157,15 @@ impl Mekiki {
             .unwrap_or(0);
         let stem = format!("{}-{stamp}", artifacts::sanitize(&target.describe()));
 
-        let frame = match self.capture.capture_rect(target.region.rect) {
-            Ok(f) => f,
-            Err(e) => {
-                log::warn!("failed to capture for the artifact: {e}");
-                return None;
-            }
-        };
-
         let screen = dir.join(format!("{stem}-screen.png"));
-        if let Err(e) = artifacts::save_frame(&frame, &screen) {
+        if let Err(e) = artifacts::save_frame(frame, &screen) {
             log::warn!("cannot write {}: {e}", screen.display());
             return None;
         }
 
-        // Take a full-size score map. This cost is only paid on failure, so a
-        // brute-force pass is fine.
-        //
         // A text target has no notion of a score map, so only the capture is
         // kept and no heat map is produced.
-        let Some(pattern) = target.pattern().cloned() else {
+        let Some((pattern, haystack)) = image else {
             return Some(FailureArtifacts {
                 screen,
                 heatmap: None,
@@ -1095,35 +1175,9 @@ impl Mekiki {
             });
         };
 
-        let haystack = Image::new(frame.to_luma_f32(), frame.width, frame.height);
-        let scores = self.matcher.score_map(&haystack, pattern.level(0));
-
-        // Probe the other display scales. Only paid on failure, like the heat
-        // map, and it answers the question the heat map cannot: is the target
-        // there, just drawn at another size? Scales already searched are
-        // skipped, as are ones the template cannot take.
-        let searched = pattern.scales();
-        let scale_sweep: Vec<ScaleProbe> = search::DIAGNOSTIC_SCALES
-            .iter()
-            .filter(|&&s| !searched.iter().any(|v| (f64::from(*v) - s).abs() < 1e-6))
-            .filter_map(|&s| {
-                let template = resample::resample(pattern.level(0), s)?;
-                if template.width.min(template.height) < model::MIN_SCALED_SIDE
-                    || template.width > frame.width
-                    || template.height > frame.height
-                {
-                    return None;
-                }
-                let map = self.matcher.score_map(&haystack, &template)?;
-                let e = mekiki_matching::find_extremes(&map);
-                Some(ScaleProbe {
-                    scale: s as f32,
-                    score: e.max_value,
-                    x: frame.origin.0 + e.max_value_location.0 as i32,
-                    y: frame.origin.1 + e.max_value_location.1 as i32,
-                })
-            })
-            .collect();
+        // Take a full-size score map. This cost is only paid on failure, so a
+        // brute-force pass is fine.
+        let scores = self.matcher.score_map(haystack, pattern.level(0));
 
         let heatmap = scores.as_ref().and_then(|map| {
             let path = dir.join(format!("{stem}-heatmap.png"));
@@ -1164,7 +1218,7 @@ impl Mekiki {
             None
         } else {
             let path = dir.join(format!("{stem}-annotated.png"));
-            match artifacts::save_annotated(&frame, &candidates, &path) {
+            match artifacts::save_annotated(frame, &candidates, &path) {
                 Ok(()) => Some(path),
                 Err(e) => {
                     log::warn!("cannot write the annotated image: {e}");

@@ -75,9 +75,10 @@ given, the search is the single-scale one above, byte for byte.
   nearest 1.0. `find_all` merges overlapping hits from different scales.
 - A scale that shrinks the shorter side below 12px is refused: such
   templates match noise and can beat the true scale.
-- When a search fails and diagnostics are on, the template is probed at the
-  Windows DPI ratios (`search::DIAGNOSTIC_SCALES`) and the error names the
-  scale that would have passed.
+- When a search for an image fails, the template is probed at the Windows
+  DPI ratios (`search::DIAGNOSTIC_SCALES`) and the error names the scale
+  that would have passed. The probe runs whether or not diagnostic files
+  are written; the files only add the sweep to `candidates.txt`.
 
 Intended for icons and drawn glyphs. Hinted text and per-size icon bitmaps
 do not scale geometrically; the measurements behind these limits are in
