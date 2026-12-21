@@ -25,10 +25,7 @@
 
 | ファイル | 内容 | 種別 / 優先度 | ステータス | 最終照合 |
 |---|---|---|---|---|
-| [mcp-verbatim-path-leak.md](mcp-verbatim-path-leak.md) | MCP のツール結果に `\\?\` 付きパスが漏れる | 表示 / 低 | 提案 | 2026-12-21 |
-| [cli-import-store-base.md](cli-import-store-base.md) | CLI `mekiki import` の画像ストアが CWD 基準 | 使い勝手 / 低 | 提案 | 2026-12-21 |
-| [ide-scriptdir-drive-root.md](ide-scriptdir-drive-root.md) | IDE の `scriptDir()` がドライブ直下・区切りなしで誤った base を返す | バグ / 低 | 提案 | 2026-12-21 |
-| [artifact-dir-retention.md](artifact-dir-retention.md) | 失敗診断ファイルが消されず溜まり続ける | ディスク使用 / 低 | 提案 | 2026-12-21 |
+| （無し） | | | | |
 
 ## 一覧（done/）
 
@@ -38,3 +35,7 @@
 | [scale-hint-artifact-coupling.md](done/scale-hint-artifact-coupling.md) | スケールヒントが診断ファイルの書き込み成功に依存していた | 切り離して常に計算（4a9db94） | 2026-12-21 |
 | [mcp-save-script-drive-relative.md](done/mcp-save-script-drive-relative.md) | MCP `save_script` がドライブ相対名で base の外に書けた | `:`・予約デバイス名を拒否、親ディレクトリも検証（b1f446f） | 2026-12-21 |
 | [artifacts-on-swallowed-miss.md](done/artifacts-on-swallowed-miss.md) | 見つからないのが答えの探索でも診断ファイルを書いていた | `Act::find_all` で診断を切る（2423d63）。掃除は `artifact-dir-retention.md` へ | 2026-12-21 |
+| [mcp-verbatim-path-leak.md](done/mcp-verbatim-path-leak.md) | MCP のツール結果に `\\?\` 付きパスが漏れていた | `--base` を `std::path::absolute` で解決（13ed817） | 2026-12-21 |
+| [cli-import-store-base.md](done/cli-import-store-base.md) | CLI `mekiki import` の画像ストアが CWD 基準だった | `mekiki import --base <dir>` を追加（e00e220） | 2026-12-21 |
+| [ide-scriptdir-drive-root.md](done/ide-scriptdir-drive-root.md) | IDE の `scriptDir()` がドライブ直下・区切りなしで誤った base を返していた | `script-dir.js` に分離して修正、起動引数も絶対化（61a344c） | 2026-12-21 |
+| [artifact-dir-retention.md](done/artifact-dir-retention.md) | 失敗診断ファイルが消されず溜まり続けていた | 直近 50 回分だけ残す `Settings::artifact_keep`（a459a66） | 2026-12-21 |
