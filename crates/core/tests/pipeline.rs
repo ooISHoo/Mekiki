@@ -1475,9 +1475,14 @@ fn wait_change_reports_a_change_even_if_the_area_never_settles() {
 fn wait_change_ignores_a_change_that_settles_back_on_the_snapshot() {
     // A popup appears over the page and fades out again: the area moves, then
     // settles on the snapshot's own picture. The page did not turn.
+    //
+    // The timeout must leave room for the flicker to be seen and to settle.
+    // Windows sleeps in ~15ms steps by default, so with 30ms the capture that
+    // sees page 2 could land past the deadline, and a wait that runs out
+    // while the area is still moving reports what it last saw.
     let (mut m, _) = snapshot_engine(vec![page(1), page(1), page(2), page(1)]);
     let snap = m.snapshot(screen(&m)).unwrap();
-    assert!(!m.wait_change(&snap, Duration::from_millis(30)).unwrap());
+    assert!(!m.wait_change(&snap, Duration::from_millis(500)).unwrap());
 }
 
 #[test]

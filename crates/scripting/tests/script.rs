@@ -1343,7 +1343,9 @@ fn a_page_turning_loop_ends_on_the_last_page() {
             let turns = 0;
             loop {
                 let snap = screen().snapshot();
-                if !snap.wait_change(50) { break; }
+                // Room for a coarse Windows timer: each turn must be seen and
+                // settle before this runs out. The last page waits it out once.
+                if !snap.wait_change(500) { break; }
                 turns += 1;
             }
             turns
