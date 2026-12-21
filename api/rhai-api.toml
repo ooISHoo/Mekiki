@@ -5,7 +5,7 @@
 # Markdown or JSON. See api/README.md.
 
 schema_version = 1
-api_version = "0.0.1"
+api_version = "0.0.2"
 title = "Mekiki Rhai API"
 introduction = """
 This is the complete scripting contract registered by `ScriptHost`. The API is

@@ -2248,7 +2248,7 @@ dependencies = [
 
 [[package]]
 name = "mekiki-api-gen"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "serde",
  "serde_json",
@@ -2257,7 +2257,7 @@ dependencies = [
 
 [[package]]
 name = "mekiki-capture"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "env_logger",
  "image",
@@ -2268,7 +2268,7 @@ dependencies = [
 
 [[package]]
 name = "mekiki-core"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "env_logger",
  "image",
@@ -2285,7 +2285,7 @@ dependencies = [
 
 [[package]]
 name = "mekiki-ide"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "arboard",
  "base64 0.23.1",
@@ -2304,7 +2304,7 @@ dependencies = [
 
 [[package]]
 name = "mekiki-input"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "log",
  "windows 0.62.2",
@@ -2312,7 +2312,7 @@ dependencies = [
 
 [[package]]
 name = "mekiki-matching"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "bytemuck",
  "env_logger",
@@ -2328,7 +2328,7 @@ dependencies = [
 
 [[package]]
 name = "mekiki-mcp"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "env_logger",
  "image",
@@ -2347,7 +2347,7 @@ dependencies = [
 
 [[package]]
 name = "mekiki-ocr"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "image",
  "log",
@@ -2357,7 +2357,7 @@ dependencies = [
 
 [[package]]
 name = "mekiki-overlay"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "log",
  "windows 0.62.2",
@@ -2365,7 +2365,7 @@ dependencies = [
 
 [[package]]
 name = "mekiki-scripting"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "env_logger",
  "image",
@@ -2381,7 +2381,7 @@ dependencies = [
 
 [[package]]
 name = "mekiki-uia"
-version = "0.0.1"
+version = "0.0.2"
 dependencies = [
  "env_logger",
  "log",

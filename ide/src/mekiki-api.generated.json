@@ -1,7 +1,7 @@
 {
   "generated": "Generated from api/rhai-api.toml by `cargo run -p mekiki-api-gen`. DO NOT EDIT.",
   "schemaVersion": 1,
-  "apiVersion": "0.0.1",
+  "apiVersion": "0.0.2",
   "globals": [
     "append_file",
     "click",
