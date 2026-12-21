@@ -27,7 +27,7 @@
 残作業（人間の判断待ち）:
 
 - ~~`docs/script-guide.md`（英語版）への反映~~ — 2026-12-21 に反映済み（日英の運用ルール変更に合わせて）
-- 次回リリースの draft release 本文に挙動変更を明記（`save()` / `import` / CLI 診断の置き場所）
+- ~~次回リリースの draft release 本文に挙動変更を明記（`save()` / `import` / CLI 診断の置き場所）~~ — 2026-12-21 に v0.0.2 の draft release 本文（"Upgrading from 0.0.1"）に記載済み
 
 以下は実装前の調査と提案（記録として残す）。
 
