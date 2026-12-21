@@ -540,9 +540,24 @@ fn save_script_writes_under_the_base_directory() {
 /// That is not a reason to hand out arbitrary writes to the filesystem.
 #[test]
 fn save_script_refuses_to_escape_the_base_directory() {
-    let mut server = Server::start(&temp_base("save-escape"), &[]);
+    let base = temp_base("save-escape");
+    let mut server = Server::start(&base, &[]);
 
-    for name in ["../outside", "sub/dir", "..\\outside", "C:\\Windows\\evil"] {
+    for name in [
+        "../outside",
+        "sub/dir",
+        "..\\outside",
+        "C:\\Windows\\evil",
+        // Drive-relative: `Path::join` would replace the base with C:'s
+        // current directory.
+        "C:evil",
+        "a:b",
+        // An NTFS alternate data stream.
+        "x.rhai:ads",
+        // Device names go to the device, not to a file in the base.
+        "CON",
+        "nul.rhai",
+    ] {
         let result = server.call_tool(
             "save_script",
             serde_json::json!({ "name": name, "source": "x" }),
@@ -552,6 +567,20 @@ fn save_script_refuses_to_escape_the_base_directory() {
             "'{name}' should have been rejected: {result}"
         );
     }
+
+    // The same server still saves a plain name, and only that one file.
+    let saved = server.call_tool(
+        "save_script",
+        serde_json::json!({ "name": "plain", "source": "x" }),
+    );
+    assert!(Server::text_of(&saved).contains("saved to"), "{saved}");
+    let rhai: Vec<_> = std::fs::read_dir(&base)
+        .expect("base directory")
+        .filter_map(|e| e.ok())
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .filter(|n| n.ends_with(".rhai"))
+        .collect();
+    assert_eq!(rhai, ["plain.rhai"]);
 }
 
 /// `--observe` is the read-only mode. It defaults off during the test phase,

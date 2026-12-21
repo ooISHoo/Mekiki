@@ -90,8 +90,11 @@ not search PATH, expand shell syntax, or create a persistent startup entry.
 | `save_script` | Save a plain `.rhai` file name directly under the base directory. |
 | `stop` | Interrupt the running script without waiting behind the engine queue. |
 
-`save_script` rejects path separators and traversal. A timed-out or interrupted
-run releases injected input before the worker becomes available again.
+`save_script` rejects path separators, traversal, `:` (drive-relative names
+such as `C:evil` and NTFS alternate data streams), and Windows reserved device
+names (`CON`, `NUL`, `COM1`, …), and checks that the resolved file sits directly
+in the base directory. A timed-out or interrupted run releases injected input
+before the worker becomes available again.
 
 ## Handover tools
 

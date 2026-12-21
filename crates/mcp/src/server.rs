@@ -304,7 +304,8 @@ pub struct CaptureAssetArgs {
 #[derive(Debug, Deserialize, JsonSchema)]
 pub struct SaveScriptArgs {
     /// File name. `.rhai` is appended when missing. Must not contain a path
-    /// separator: scripts land directly under the server's base directory.
+    /// separator or `:`, nor be a Windows device name such as `CON`: scripts
+    /// land directly under the server's base directory.
     pub name: String,
     /// The Rhai source.
     pub source: String,
@@ -1273,23 +1274,79 @@ impl MekikiServer {
     /// tools can still leave a deliverable, and that is not a reason to hand out
     /// arbitrary writes to the filesystem.
     fn script_path(&self, name: &str) -> Result<std::path::PathBuf, String> {
-        let name = name.trim();
-        if name.is_empty() {
-            return Err("the script needs a name".to_string());
-        }
-        if name.contains(['/', '\\']) || name.contains("..") {
+        let file = script_file_name(name)?;
+        let base = self.engine.base();
+        let path = base.join(&file);
+        // `script_file_name` is the policy; this is the guarantee. Should its
+        // checks ever miss a form `Path::join` treats as a new root, refuse
+        // rather than write wherever it points.
+        if path.parent() != Some(base) {
             return Err(format!(
-                "'{name}' must be a plain file name; scripts are saved directly under the \
-                 server's base directory"
+                "'{}' must be a plain file name; scripts are saved directly under the \
+                 server's base directory",
+                name.trim()
             ));
         }
-        let file = if name.ends_with(".rhai") {
-            name.to_string()
-        } else {
-            format!("{name}.rhai")
-        };
-        Ok(self.engine.base().join(file))
+        Ok(path)
     }
+}
+
+/// The file name `save_script` writes for `name`: a plain name directly under
+/// the base directory, with `.rhai` appended when missing.
+///
+/// A colon is refused outright. On Windows `C:evil` is drive-relative, and
+/// `Path::join` lets it replace the base entirely; `x.rhai:stream` names an
+/// NTFS alternate data stream. Reserved device names (`CON`, `NUL`, `COM1`…)
+/// are refused because Windows maps them to a device whatever the directory
+/// or extension, so the write would never land in the base.
+fn script_file_name(name: &str) -> Result<String, String> {
+    let name = name.trim();
+    if name.is_empty() {
+        return Err("the script needs a name".to_string());
+    }
+    if name.contains(['/', '\\']) || name.contains("..") {
+        return Err(format!(
+            "'{name}' must be a plain file name; scripts are saved directly under the \
+             server's base directory"
+        ));
+    }
+    if name.contains(':') {
+        return Err(format!(
+            "'{name}' must be a plain file name without ':'; scripts are saved directly \
+             under the server's base directory"
+        ));
+    }
+    // Windows ignores trailing dots and spaces on the stem, so `CON .rhai` is
+    // still the console.
+    let stem = name.split('.').next().unwrap_or("").trim_end_matches(' ');
+    if is_reserved_device_name(stem) {
+        return Err(format!(
+            "'{name}' is a reserved Windows device name; choose another script name"
+        ));
+    }
+    Ok(if name.ends_with(".rhai") {
+        name.to_string()
+    } else {
+        format!("{name}.rhai")
+    })
+}
+
+fn is_reserved_device_name(stem: &str) -> bool {
+    let upper = stem.to_uppercase();
+    if matches!(
+        upper.as_str(),
+        "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$"
+    ) {
+        return true;
+    }
+    let mut chars = upper.chars();
+    let prefix: String = chars.by_ref().take(3).collect();
+    let digit = chars.as_str();
+    (prefix == "COM" || prefix == "LPT")
+        && matches!(
+            digit,
+            "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "¹" | "²" | "³"
+        )
 }
 
 #[tool_handler(router = self.tool_router)]
@@ -1550,6 +1607,57 @@ mod tests {
         assert_eq!(encode_base64(b"foob"), "Zm9vYg==");
         assert_eq!(encode_base64(b"fooba"), "Zm9vYmE=");
         assert_eq!(encode_base64(b"foobar"), "Zm9vYmFy");
+    }
+
+    #[test]
+    fn script_file_name_accepts_plain_names() {
+        assert_eq!(script_file_name("demo").unwrap(), "demo.rhai");
+        assert_eq!(script_file_name(" demo.rhai ").unwrap(), "demo.rhai");
+        assert_eq!(script_file_name("v1.2").unwrap(), "v1.2.rhai");
+        // Only the whole stem is reserved, not names that start with one.
+        assert_eq!(script_file_name("console").unwrap(), "console.rhai");
+        assert_eq!(script_file_name("com10").unwrap(), "com10.rhai");
+        assert_eq!(script_file_name("nullable").unwrap(), "nullable.rhai");
+    }
+
+    #[test]
+    fn script_file_name_refuses_paths_streams_and_devices() {
+        for name in [
+            "",
+            "  ",
+            "../outside",
+            "sub/dir",
+            "..\\outside",
+            "C:\\Windows\\evil",
+            "C:evil",
+            "a:b",
+            "x.rhai:ads",
+            "CON",
+            "con.rhai",
+            "nul.rhai",
+            "NUL.txt",
+            "Aux",
+            "prn",
+            "COM1",
+            "lpt9.rhai",
+            "COM\u{b9}",
+            "conin$",
+            "CON .rhai",
+        ] {
+            assert!(
+                script_file_name(name).is_err(),
+                "'{name}' should have been rejected"
+            );
+        }
+    }
+
+    #[test]
+    #[cfg(windows)]
+    fn a_drive_relative_name_would_have_replaced_the_base() {
+        // Documents why `:` is refused: this is what `script_path` would do.
+        let base = std::path::Path::new(r"\\?\D:\base");
+        assert_ne!(base.join("C:evil.rhai").parent(), Some(base));
+        assert_eq!(base.join("demo.rhai").parent(), Some(base));
     }
 
     #[test]

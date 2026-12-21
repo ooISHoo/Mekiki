@@ -2,7 +2,23 @@
 
 - 起票: 2026-12-21（`done/save-path-redesign.md` の調査で発見）
 - 最終照合: 2026-12-21
-- **ステータス: 提案** — 種別: セキュリティ / 優先度: 高（修正は小さい）
+- **ステータス: 完了（2026-12-21）** — 種別: セキュリティ / 優先度: 高（修正は小さい）
+- 結果: `:` と予約デバイス名を拒否し、join 後の親が base と一致することを確認するようにした（コミット「Refuse drive-relative and device names in save_script」）
+
+## 結果
+
+決定: 予約名の拒否も含める。
+
+- `script_file_name`（`crates/mcp/src/server.rs`）に判定を切り出し、`:` を含む名前を拒否（ドライブ相対・ADS）
+- 予約デバイス名を拒否: 最初の `.` より前の stem（末尾空白は除く）が大文字小文字を問わず
+  `CON` `PRN` `AUX` `NUL` `CONIN$` `CONOUT$` `COM1-9` `LPT1-9` `COM¹²³` `LPT¹²³` のとき
+- `script_path` で join 後の `parent()` が `engine.base()` と一致しなければ拒否（判定漏れへの保険）
+- 末尾の `.`・空白は対応不要と判断: 名前は trim され、最終ファイル名は必ず `.rhai` で終わるため
+- テスト: `server.rs` に単体テスト 3 本、`protocol.rs` の `save_script_refuses_to_escape_the_base_directory`
+  に `C:evil` `a:b` `x.rhai:ads` `CON` `nul.rhai` と、同じサーバーで通常名が保存され base に余計な `.rhai` が無いことを追加
+- ドキュメント: `docs/mcp-reference.md` の save_script の説明、`SaveScriptArgs.name` のスキーマ説明。
+  `AGENTS.md` §9 の「refuses anything containing a path」はドライブ相対名もパスなので現状のままで正しい
+- 修正前のコードで MCP 経由の再現（C: のカレントディレクトリへの書き込み）は、base 外に書くため実施していない
 
 ## 現状
 
