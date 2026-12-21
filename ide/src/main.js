@@ -44,6 +44,7 @@ import { attachTitlebar, setWindowTitle, syncMaximized } from "./titlebar.js";
 import { openSettings } from "./settings.js";
 import { windowSelectionFor } from "./window-spec.js";
 import { createAssetLoader } from "./asset-loader.js";
+import { scriptDir } from "./script-dir.js";
 
 const el = (id) => document.getElementById(id);
 
@@ -320,10 +321,6 @@ async function followScriptDir(path) {
   showBaseDir();
   clearAssetsPane(t("assets.loading"));
   await refreshAssets();
-}
-
-function scriptDir(path) {
-  return path.replace(/[\\/][^\\/]*$/, "") || ".";
 }
 
 /// 未保存の変更があるとき、保存するか聞いてよいなら true。

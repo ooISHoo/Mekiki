@@ -2,7 +2,28 @@
 
 - 起票: 2026-12-21（`done/save-path-redesign.md` の調査で発見）
 - 最終照合: 2026-12-21
-- **ステータス: 提案** — 種別: バグ / 優先度: 低
+- **ステータス: 完了（2026-12-21）** — 種別: バグ / 優先度: 低
+
+## 結果
+
+JS の最小修正を選び、Rust `Path::parent()` と同じ結果を返す小さな純粋関数にした。
+あわせて Rust 側で起動引数の相対パスを絶対パスにした。
+
+- `scriptDir` を `ide/src/script-dir.js` に切り出し、`main.js` から import。ルートは区切りごと残す:
+  `C:\x.rhai` → `C:\`、`C:/x.rhai` → `C:/`（入力の区切りを保つ）、`\\server\share\x.rhai` → `\\server\share\`、
+  `/x.rhai` → `/`。区切りなし（`x.rhai`）は `.`
+- テスト: `ide/tests/script-dir.test.js`（上記と `C:\a\x.rhai`、`sub/x.rhai`、UNC 配下）
+- `startup_script`（`ide/src-tauri/src/lib.rs`）は `script_location()` 経由で `std::path::absolute`
+  を通してから `parent()` を取る（`\\?\` は付かない）。返す `path` も絶対パスなので、
+  `rememberScriptPath(startup.path)` が記憶するのも絶対パスになり、再起動後の復元が起動時の CWD に依存しない
+- Rust テスト: `relative_script_path_gets_an_absolute_base`、`script_at_a_drive_root_keeps_the_root`
+
+見送り: base の計算を Rust の 1 コマンドに寄せる案は採らなかった（ダイアログ経由のパスは
+すでに絶対パスで、JS 側の規則をテストで固定すれば足りるため）。IDE を実際に起動しての確認はしていない。
+
+以下は起票時の内容。
+
+---
 
 ## 現状
 

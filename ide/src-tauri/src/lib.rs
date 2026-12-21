@@ -9,7 +9,7 @@
 pub mod engine;
 pub mod run_indicator;
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use engine::{CapturedImage, EngineHandle, ImageResource, PreviewResult, RunResult, WindowSummary};
 use serde::Serialize;
@@ -354,18 +354,29 @@ fn startup_script() -> Option<StartupScript> {
         return None;
     }
     let source = std::fs::read_to_string(&path).ok()?;
-    // Match the CLI rule: resolve relative assets from the script directory.
+    let (path, base_dir) = script_location(&path)?;
+
+    Some(StartupScript {
+        path,
+        source,
+        base_dir,
+    })
+}
+
+/// The absolute script path and its directory, the IDE's base.
+///
+/// Match the CLI rule: resolve relative assets from the script directory. A
+/// relative command-line path is made absolute first, so neither the base nor
+/// the remembered path depends on the directory the IDE was started from.
+/// `std::path::absolute` adds no `\\?\` prefix, unlike `canonicalize`.
+fn script_location(path: &Path) -> Option<(String, String)> {
+    let path = std::path::absolute(path).ok()?;
     let base_dir = path
         .parent()
         .filter(|p| !p.as_os_str().is_empty())
         .map(|p| p.to_string_lossy().into_owned())
         .unwrap_or_else(|| ".".to_string());
-
-    Some(StartupScript {
-        path: path.to_string_lossy().into_owned(),
-        source,
-        base_dir,
-    })
+    Some((path.to_string_lossy().into_owned(), base_dir))
 }
 
 fn decode_data_url(data_url: &str) -> Result<Vec<u8>, String> {
@@ -515,5 +526,28 @@ mod tests {
     #[test]
     fn malformed_data_url_is_rejected() {
         assert!(decode_data_url("not-a-data-url").is_err());
+    }
+
+    #[test]
+    fn relative_script_path_gets_an_absolute_base() {
+        let cwd = std::env::current_dir().unwrap();
+        let (path, base) = script_location(Path::new("sub/x.rhai")).unwrap();
+        assert_eq!(PathBuf::from(path), cwd.join("sub").join("x.rhai"));
+        assert_eq!(PathBuf::from(base), cwd.join("sub"));
+
+        let (path, base) = script_location(Path::new("x.rhai")).unwrap();
+        assert_eq!(PathBuf::from(path), cwd.join("x.rhai"));
+        assert_eq!(PathBuf::from(base), cwd);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn script_at_a_drive_root_keeps_the_root() {
+        let (path, base) = script_location(Path::new(r"C:\x.rhai")).unwrap();
+        assert_eq!(path, r"C:\x.rhai");
+        assert_eq!(base, r"C:\");
+
+        let (_, base) = script_location(Path::new(r"\\server\share\x.rhai")).unwrap();
+        assert_eq!(base, r"\\server\share\");
     }
 }
