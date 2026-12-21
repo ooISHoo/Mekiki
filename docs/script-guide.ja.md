@@ -1,10 +1,10 @@
 <!--
-AI agents: For this script guide only, script-guide.ja.md is the canonical
-master. Maintain the Japanese master here and derive all other language
-versions from it. Translate only after a human has finalized the relevant
-Japanese content. Do not overwrite this master with changes from a translated
-version. This rule applies only to this document, not to other project
-documentation.
+AI agents: For this script guide only, script-guide.ja.md is the canonical master. AI agents may
+edit it. Carry every change into the English translation (script-guide.md) in the same
+change, and do not overwrite this master with changes from the translation.
+If the two ever drift too far apart to reconcile by translating recent
+changes, the Japanese version is dropped; see "Japanese masters and English
+translations" in docs/README.md.
 -->
 
 # Mekiki スクリプトガイド

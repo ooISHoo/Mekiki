@@ -22,8 +22,9 @@ CI actually runs.
 - Public commands and examples match `--help` and current defaults.
 - No hand-maintained document duplicates the generated Rhai API catalog.
 - Legacy compatibility pages are removed after root links are migrated.
-- The Japanese IDE guide is finalized by a human before its English translation
-  is generated or updated.
+- Each English translation (README, script guide, IDE guide) matches its
+  Japanese master. If a pair has drifted too far to reconcile, drop the
+  Japanese version as described in docs/README.md instead.
 - All other release-facing documentation except the Japanese script and IDE
   guide masters is English.
 

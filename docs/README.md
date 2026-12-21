@@ -47,6 +47,28 @@ root README and agent briefing. Do not add new content to them. Remove them
 after those root links have been migrated.
 
 Documentation in this directory is written in English except for the Japanese
-masters `script-guide.ja.md` and `ide-guide.ja.md`. Each is translated to its
-English counterpart (`script-guide.md`, `ide-guide.md`) only after a human has
-finalized the Japanese master.
+masters `script-guide.ja.md` and `ide-guide.ja.md`.
+
+## Japanese masters and English translations
+
+Three documents are kept in two languages, with Japanese as the master:
+
+| Japanese master | English translation |
+|---|---|
+| `README.ja.md` (repository root) | `README.md` |
+| `docs/script-guide.ja.md` | `docs/script-guide.md` |
+| `docs/ide-guide.ja.md` | `docs/ide-guide.md` |
+
+- Humans and AI agents may both edit a Japanese master.
+- Every change to a master is carried into its English translation in the same
+  change (the same commit), so the two never wait on each other.
+- The English translation is never edited on its own, and changes are never
+  ported from it back into the master. To fix the English, fix the Japanese
+  and translate again.
+
+**If the two drift apart, drop the Japanese.** Japanese masters exist only
+while each pair stays in step. If a pair ever diverges so far that bringing it
+back means more than translating the latest changes, do not reconcile it:
+make the English file the only version, delete the `.ja.md` file, and update
+this section, the file headers and the links that point at it. Keeping one
+accurate language beats keeping two that disagree.

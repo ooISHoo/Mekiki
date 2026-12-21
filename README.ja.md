@@ -1,9 +1,11 @@
 <!--
-AI agents: README.ja.md is the canonical master of the project README.
-Maintain the Japanese master here and derive README.md (English) and any other
-language versions from it. Translate only after a human has finalized the
-relevant Japanese content. Do not overwrite this master with changes from a
-translated version. Keep links pointing at files that exist in this repository.
+AI agents: README.ja.md is the canonical master of the project README. AI
+agents may edit it. Carry every change into README.md (English) in the same
+change, and do not overwrite this master with changes from the translation.
+Keep links pointing at files that exist in this repository. If the two ever
+drift too far apart to reconcile by translating recent changes, the Japanese
+version is dropped; see "Japanese masters and English translations" in
+docs/README.md.
 -->
 
 # Mekiki
