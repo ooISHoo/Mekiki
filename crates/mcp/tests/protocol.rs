@@ -256,13 +256,10 @@ impl Drop for Server {
 }
 
 fn server_binary() -> std::path::PathBuf {
-    // The test binary lives next to the binaries built from this package.
-    let mut path = std::env::current_exe().expect("cannot locate the test binary");
-    path.pop();
-    if path.ends_with("deps") {
-        path.pop();
-    }
-    path.join(format!("mekiki-mcp{}", std::env::consts::EXE_SUFFIX))
+    // Cargo builds the package's binaries before its integration tests and
+    // names them here. Guessing from the test binary's own location broke when
+    // Cargo moved test binaries out of `target/<profile>/deps`.
+    std::path::PathBuf::from(env!("CARGO_BIN_EXE_mekiki-mcp"))
 }
 
 fn temp_base(name: &str) -> std::path::PathBuf {
