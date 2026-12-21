@@ -25,12 +25,13 @@
 
 | ファイル | 内容 | 種別 / 優先度 | ステータス | 最終照合 |
 |---|---|---|---|---|
-| （無し） | | | | |
+| [image-cache-stale-on-overwrite.md](image-cache-stale-on-overwrite.md) | 上書きした画像ファイルを古い絵のまま照合する（キャッシュがパスだけをキーにしている） | 不具合 / 低 | 提案 | 2026-12-21 |
 
 ## 一覧（done/）
 
 | ファイル | 内容 | 結果 | 完了日 |
 |---|---|---|---|
+| [region-snapshot-compare.md](done/region-snapshot-compare.md) | 領域のキャプチャ同士が一致するかを調べる API | 案 A: `Region.snapshot()` / `changed()` / `wait_change(ms)`（261fd13）。案 C は `image-cache-stale-on-overwrite.md` へ | 2026-12-21 |
 | [save-path-redesign.md](done/save-path-redesign.md) | スクリプトの相対パス（`save()`・`import`・CLI の診断）を base 基準に統一 | 案 A を実装（3e4665b）。英語版ガイドも反映済み。残: リリースノート | 2026-12-21 |
 | [scale-hint-artifact-coupling.md](done/scale-hint-artifact-coupling.md) | スケールヒントが診断ファイルの書き込み成功に依存していた | 切り離して常に計算（4a9db94） | 2026-12-21 |
 | [mcp-save-script-drive-relative.md](done/mcp-save-script-drive-relative.md) | MCP `save_script` がドライブ相対名で base の外に書けた | `:`・予約デバイス名を拒否、親ディレクトリも検証（b1f446f） | 2026-12-21 |
