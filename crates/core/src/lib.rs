@@ -362,6 +362,10 @@ pub struct Mekiki {
     /// How many searches the most recent wait skipped because the screen had
     /// not changed. Diagnostics and tests; see [`Mekiki::last_wait_skipped_searches`].
     pub(crate) last_wait_skipped: u32,
+    /// Whether a failed search is diagnosed (scale hint, diagnostic files).
+    /// Off only inside [`Mekiki::quietly`], for searches whose miss is an
+    /// answer rather than a failure.
+    pub(crate) diagnose: bool,
     pub settings: Settings,
 }
 
@@ -400,6 +404,7 @@ impl Mekiki {
             uia: None,
             interrupt: Interrupt::new(),
             last_wait_skipped: 0,
+            diagnose: true,
             settings,
         }
     }
@@ -425,6 +430,7 @@ impl Mekiki {
             uia: None,
             interrupt: Interrupt::new(),
             last_wait_skipped: 0,
+            diagnose: true,
             settings,
         })
     }
@@ -723,13 +729,15 @@ impl Mekiki {
     }
 
     /// Just check whether it is there.
+    ///
+    /// Not finding it is an answer, so no failure diagnostics are written.
     pub fn exists(
         &mut self,
         region: Region,
         pattern: &Pattern,
         timeout: Option<Duration>,
     ) -> Result<Option<Match>> {
-        match self.wait(region, pattern, timeout) {
+        match self.quietly(|m| m.wait(region, pattern, timeout)) {
             Ok(m) => Ok(Some(m)),
             Err(Error::NotFound(_)) => Ok(None),
             Err(e) => Err(e),
@@ -1045,6 +1053,19 @@ impl Mekiki {
     // -----------------------------------------------------------------------
     // Failure artifacts
     // -----------------------------------------------------------------------
+
+    /// Run `f` with failure diagnostics off.
+    ///
+    /// For a search whose miss is an answer (`find_all`, `exists`): the caller
+    /// turns `NotFound` into "none", so a scale probe and four files that no
+    /// one is ever shown are pure cost, and the files pile up in the artifact
+    /// directory on every poll.
+    pub(crate) fn quietly<T>(&mut self, f: impl FnOnce(&mut Self) -> T) -> T {
+        let previous = std::mem::replace(&mut self.diagnose, false);
+        let result = f(self);
+        self.diagnose = previous;
+        result
+    }
 
     /// Write out diagnostic material for a failure, for the assertion paths
     /// that report files but no scale hint.

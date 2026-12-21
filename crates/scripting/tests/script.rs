@@ -1065,6 +1065,29 @@ fn not_found_message_names_the_scale_that_would_pass() {
     assert!(msg.contains("candidates.txt"), "{msg}");
 }
 
+/// `find_all` answers "how many?"; zero is an answer, not a failure, so a
+/// miss writes no diagnostic files. Polling it must not fill the disk.
+#[test]
+fn find_all_miss_writes_no_diagnostic_files() {
+    let f = fixture_with(Canvas::new(160, 120), &[("ok.png", 24, 3)], true);
+
+    let n = f
+        .host
+        .eval::<i64>(r#"find_all("image:ok.png").len()"#)
+        .unwrap();
+    assert_eq!(n, 0);
+    assert!(!f.dir.join("artifacts").exists());
+
+    // A failing action on the same target still writes them.
+    let msg = f
+        .host
+        .run(r#"target("image:ok.png").timeout(0).click();"#)
+        .unwrap_err()
+        .to_string();
+    assert!(msg.contains("diagnostic files"), "{msg}");
+    assert!(f.dir.join("artifacts").exists());
+}
+
 /// The scale hint is how to fix the script, not a diagnostic file: it must
 /// survive diagnostics being off (or the directory being unwritable).
 #[test]

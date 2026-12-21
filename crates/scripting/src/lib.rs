@@ -1074,16 +1074,14 @@ fn type_into(t: &mut ScriptTarget, text: &str) -> RhaiResult<ScriptMatch> {
 
 fn find_all_impl(t: &ScriptTarget) -> RhaiResult<Dynamic> {
     let inner = t.as_target()?;
+    // Finding none is an empty array, not an error — the same as SikuliX's
+    // findAll — and so writes no failure diagnostics.
     let matches = {
         let mut rt = t.rt.borrow_mut();
-        rt.mekiki.on(&inner).resolve_all()
-    };
-
-    // Finding none is an empty array, not an error — the same as SikuliX's findAll.
-    let matches = match matches {
-        Ok(v) => v,
-        Err(mekiki_core::Error::NotFound(_)) => Vec::new(),
-        Err(e) => return Err(api::runtime_error(e)),
+        rt.mekiki
+            .on(&inner)
+            .find_all()
+            .map_err(api::runtime_error)?
     };
 
     Ok(api::to_dynamic_array(

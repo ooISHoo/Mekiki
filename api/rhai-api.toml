@@ -303,7 +303,7 @@ kind = "function"
 params = [{ name = "locator", type = "string" }]
 returns = "array<Match>"
 summary = "Resolve all matches on the primary display."
-details = "A miss returns an empty array after the effective target timeout."
+details = "A miss returns an empty array after the effective target timeout. It is an answer, not a failure, so no diagnostic files are written."
 
 [[items]]
 id = "global.expect.locator"
@@ -577,7 +577,7 @@ kind = "method"
 params = [{ name = "locator", type = "string" }]
 returns = "array<Match>"
 summary = "Resolve all matches in this region."
-details = "A miss returns an empty array after the effective target timeout."
+details = "A miss returns an empty array after the effective target timeout. It is an answer, not a failure, so no diagnostic files are written."
 
 [[items]]
 id = "region.expect"

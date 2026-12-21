@@ -371,7 +371,7 @@
       ],
       "returns": "array<Match>",
       "summary": "Resolve all matches on the primary display.",
-      "details": "A miss returns an empty array after the effective target timeout.",
+      "details": "A miss returns an empty array after the effective target timeout. It is an answer, not a failure, so no diagnostic files are written.",
       "constraints": [],
       "errors": [],
       "examples": []
@@ -935,7 +935,7 @@
       ],
       "returns": "array<Match>",
       "summary": "Resolve all matches in this region.",
-      "details": "A miss returns an empty array after the effective target timeout.",
+      "details": "A miss returns an empty array after the effective target timeout. It is an answer, not a failure, so no diagnostic files are written.",
       "constraints": [],
       "errors": [],
       "examples": []

@@ -612,12 +612,9 @@ fn preview(
     let screen = mekiki.primary_screen().map_err(|e| e.to_string())?;
     let target = mekiki.target(screen, &pattern);
 
-    // Preview reports the current screen state. No match is a valid empty result.
-    let matches = match mekiki.on(&target).resolve_all() {
-        Ok(v) => v,
-        Err(mekiki_core::Error::NotFound(_)) => Vec::new(),
-        Err(e) => return Err(e.to_string()),
-    };
+    // Preview reports the current screen state. No match is a valid empty
+    // result, not a failure, so it writes no diagnostic files.
+    let matches = mekiki.on(&target).find_all().map_err(|e| e.to_string())?;
 
     // Results go to the output pane; draw match outlines on the desktop here.
     const OVERLAY_MS: u64 = 3000;

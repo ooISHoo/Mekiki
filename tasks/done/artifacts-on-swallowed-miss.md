@@ -2,7 +2,27 @@
 
 - 起票: 2026-12-21（`done/save-path-redesign.md` の調査で発見）
 - 最終照合: 2026-12-21
-- **ステータス: 提案** — 種別: 挙動・ディスク使用 / 優先度: 中
+- **ステータス: 完了（2026-12-21）** — 種別: 挙動・ディスク使用 / 優先度: 中
+
+## 結果
+
+「見つからないのが答え」の探索では失敗診断（スケール探索・診断ファイル）を一切行わない。
+
+- core に `Act::find_all()` を追加: `resolve_all` と同じく待つが、時間内に見つからなければ空の `Vec`
+  を返し、診断はしない。内部では `Mekiki::quietly` が診断を一時的に切る（`Mekiki.diagnose` フラグ）
+- core の `Mekiki::exists(region, pattern, timeout)` も同じく診断しない（起票時に漏れていた 5 か所目）
+- 呼び出し元を切り替え: Rhai `find_all`（`crates/scripting/src/lib.rs`）、MCP `find`（`crates/mcp/src/engine.rs`）、
+  IDE のマッチプレビュー（`ide/src-tauri/src/engine.rs`）
+- `Act::exists` / Rhai `exists()` は 1 回見るだけで、もともと診断を書かない（要確認だった点）
+- 失敗するアクション（`click` など）と `expect` 系は従来どおり書く
+- テスト: `find_all_miss_writes_no_diagnostic_files`（`crates/scripting/tests/script.rs`）
+- API 契約の `find_all`（global / region）の details に「診断を書かない」を追記
+
+見送り: 古い診断ファイルの掃除は別チケット `artifact-dir-retention.md` に分けた。
+
+以下は起票時の内容。
+
+---
 
 ## 現状
 

@@ -739,11 +739,9 @@ fn find(
             // answer now, and can ask for a wait when it means to.
             target = target.timeout(Duration::from_millis(timeout_ms.unwrap_or(0)));
 
-            match mekiki.on(&target).resolve_all() {
-                Ok(matches) => Ok(matches),
-                Err(mekiki_core::Error::NotFound(_)) => Ok(Vec::new()),
-                Err(e) => Err(e.to_string()),
-            }
+            // An empty list is the answer to "where is it?", so a miss writes
+            // no diagnostic files into the base.
+            mekiki.on(&target).find_all().map_err(|e| e.to_string())
         }
         // A place does not need finding; report it as found where it is.
         Resolved::Point(x, y) => Ok(vec![point_match(mekiki, Rect::new(x, y, 1, 1))]),

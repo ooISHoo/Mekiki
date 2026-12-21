@@ -220,6 +220,20 @@ impl Act<'_> {
         }
     }
 
+    /// Wait like [`Act::resolve_all`], but finding nothing within the timeout
+    /// is an empty `Vec`, not an error.
+    ///
+    /// A miss here is an answer, not a failure, so no failure diagnostics are
+    /// computed or written. Other errors (a capture failure, an interrupt)
+    /// still come back as errors.
+    pub fn find_all(self) -> Result<Vec<Match>> {
+        let Act { engine, target } = self;
+        engine.quietly(|e| match e.on(target).resolve_all() {
+            Err(Error::NotFound(_)) => Ok(Vec::new()),
+            other => other,
+        })
+    }
+
     /// Look once without waiting. Not finding anything is not an error.
     pub fn exists(self) -> Result<bool> {
         let Act { engine, target } = self;
@@ -1182,7 +1196,11 @@ impl Mekiki {
         waited: Duration,
     ) -> Error {
         let required = target.needle.similarity();
-        let (scale_hint, artifacts) = self.diagnose_failure(target);
+        let (scale_hint, artifacts) = if self.diagnose {
+            self.diagnose_failure(target)
+        } else {
+            (None, None)
+        };
 
         Error::NotFound(Box::new(FindFailed {
             pattern: target.describe(),

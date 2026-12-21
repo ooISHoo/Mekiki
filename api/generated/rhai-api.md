@@ -226,7 +226,7 @@ Shorthand for `target(locator).resolve()`: it waits like an action and fails aft
 
 Resolve all matches on the primary display.
 
-A miss returns an empty array after the effective target timeout.
+A miss returns an empty array after the effective target timeout. It is an answer, not a failure, so no diagnostic files are written.
 
 ### `expect(locator: string) -> Expect`
 
@@ -404,7 +404,7 @@ Shorthand for `target(locator).resolve()` on this region: it waits like an actio
 
 Resolve all matches in this region.
 
-A miss returns an empty array after the effective target timeout.
+A miss returns an empty array after the effective target timeout. It is an answer, not a failure, so no diagnostic files are written.
 
 ### `expect(locator: string) -> Expect`
 
