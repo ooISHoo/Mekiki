@@ -815,8 +815,19 @@ def dump_manifest(manifest: dict) -> str:
 CHECK_ABS = 1e-5
 
 
-def check(out_root: Path = OUT_ROOT) -> int:
-    """既存のゴールデンを OpenCV で再計算して照合する（再生成はしない）。"""
+def check(out_root: Path = OUT_ROOT, tol: float = CHECK_ABS) -> int:
+    """既存のゴールデンを OpenCV で再計算して照合する（再生成はしない）。
+
+    `tol` は極値・フルマップの絶対誤差の許容。ゴールデンは Windows で生成しており、
+    Linux の OpenCV では float32 の丸めがわずかに違う。
+    """
+
+    def off(got: float, want: float) -> bool:
+        return abs(got - want) > tol
+
+    def detail(got: float, want: float) -> str:
+        return f"got={got:.8f} stored={want:.8f} diff={abs(got - want):.2e} tol={tol:.0e}"
+
     manifest_path = out_root / "manifest.json"
     if not manifest_path.exists():
         print(f"manifest が無い: {manifest_path}", file=sys.stderr)
@@ -848,20 +859,26 @@ def check(out_root: Path = OUT_ROOT) -> int:
         for key in ("scaled", "shrunk"):
             if stored.get(key) is None:
                 continue
-            if abs(got[key]["max"] - stored[key]["max"]) > CHECK_ABS:
-                print(f"NG {stored['name']}/{key}: 極値が不一致", file=sys.stderr)
+            if off(got[key]["max"], stored[key]["max"]):
+                print(f"NG {stored['name']}/{key}: 極値が不一致 "
+                      f"({detail(got[key]['max'], stored[key]['max'])})", file=sys.stderr)
                 failures += 1
             if stored[key].get("full_map"):
                 disk = np.frombuffer((out_root / stored[key]["full_map"]).read_bytes(), dtype="<f4")
-                if not np.allclose(disk, maps[key].reshape(-1), atol=CHECK_ABS, rtol=0.0):
+                if not np.allclose(disk, maps[key].reshape(-1), atol=tol, rtol=0.0):
                     print(f"NG {stored['name']}/{key}: フルマップが不一致", file=sys.stderr)
                     failures += 1
-        if stored["mismatch"] is not None and abs(got["mismatch"]["max"] - stored["mismatch"]["max"]) > CHECK_ABS:
-            print(f"NG {stored['name']}/mismatch: 極値が不一致", file=sys.stderr)
+        if stored["mismatch"] is not None and off(got["mismatch"]["max"], stored["mismatch"]["max"]):
+            print(f"NG {stored['name']}/mismatch: 極値が不一致 "
+                  f"({detail(got['mismatch']['max'], stored['mismatch']['max'])})", file=sys.stderr)
             failures += 1
         for cl, row in stored["table"].items():
-            if cl not in got["table"] or abs(got["table"][cl]["max"] - row["max"]) > CHECK_ABS:
-                print(f"NG {stored['name']}/table/{cl}: 極値が不一致", file=sys.stderr)
+            if cl not in got["table"]:
+                print(f"NG {stored['name']}/table/{cl}: 再計算に無い", file=sys.stderr)
+                failures += 1
+            elif off(got["table"][cl]["max"], row["max"]):
+                print(f"NG {stored['name']}/table/{cl}: 極値が不一致 "
+                      f"({detail(got['table'][cl]['max'], row['max'])})", file=sys.stderr)
                 failures += 1
         if got["argmax"] != stored["argmax"]:
             print(f"NG {stored['name']}: argmax が不一致", file=sys.stderr)

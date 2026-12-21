@@ -55,6 +55,12 @@ DIRECTIONS = {
 # 再レンダリングされた文字列は、ヒンティングで幅が数 px 変わる。
 # 植え込み位置からピークを探す半径は合成層より広く取る。
 PEAK_PX = 3
+# `--check` の許容誤差。合成層（`g.CHECK_ABS` = 1e-5）より緩い。
+# ゴールデンは Windows で生成していて、Linux の OpenCV 4.11（CI）で再計算すると、
+# 16px アイコンのような分散の小さいテンプレートで極値が最大 2.3e-5 ずれた
+# （2026-12-21、Ryzen 9950X3D 上の WSL で再現。合成層は 1.1e-6 以内）。
+# float32 の丸めの違いであり、ゴールデンの書き換えを見逃さない程度に抑えて約 4 倍の余裕を取る。
+DPI_CHECK_ABS = 1e-4
 
 # ケースが 150 を超えるので、サンプル点は合成層より減らす。
 N_SAMPLES = 200
@@ -166,7 +172,7 @@ def main() -> int:
     parser.add_argument("--check", action="store_true", help="再生成せず既存ゴールデンを検証する")
     args = parser.parse_args()
     if args.check:
-        return g.check(OUT_ROOT)
+        return g.check(OUT_ROOT, tol=DPI_CHECK_ABS)
     report(generate())
     return 0
 
