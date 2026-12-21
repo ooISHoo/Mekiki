@@ -909,9 +909,9 @@ Does not wait. The area counts as changed when more than 0.05% of its pixels mov
 
 ### `wait_change(ms: int) -> bool`
 
-Wait for the rectangle to differ from the snapshot and settle, returning false on timeout.
+Wait for the rectangle to settle on a picture that differs from the snapshot, returning false on timeout.
 
-After the change is seen it keeps waiting until consecutive captures agree, so an animation has finished and the next snapshot can be taken at once. If the area is still moving when the time runs out, it returns true: it did change. A non-positive duration uses the global default. Polls at the global scan interval.
+After a change is seen it keeps waiting until consecutive captures agree, so an animation has finished and the next snapshot can be taken at once. A change that settles back on the snapshot's picture, such as a popup fading out, does not count, and the wait goes on. If the area is still moving when the time runs out, the result is whether the last capture differs from the snapshot. A non-positive duration uses the global default. Polls at the global scan interval.
 
 **Constraints**
 

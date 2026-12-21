@@ -1472,6 +1472,34 @@ fn wait_change_reports_a_change_even_if_the_area_never_settles() {
 }
 
 #[test]
+fn wait_change_ignores_a_change_that_settles_back_on_the_snapshot() {
+    // A popup appears over the page and fades out again: the area moves, then
+    // settles on the snapshot's own picture. The page did not turn.
+    let (mut m, _) = snapshot_engine(vec![page(1), page(1), page(2), page(1)]);
+    let snap = m.snapshot(screen(&m)).unwrap();
+    assert!(!m.wait_change(&snap, Duration::from_millis(30)).unwrap());
+}
+
+#[test]
+fn wait_change_keeps_waiting_after_a_change_that_came_back() {
+    // snapshot, unchanged, a flicker (2) that settles back on 1, then the
+    // real change to 3. Settling on 3 needs one repeat, so the 7th capture.
+    let (mut m, calls) = snapshot_engine(vec![
+        page(1),
+        page(1),
+        page(2),
+        page(1),
+        page(1),
+        page(3),
+        page(3),
+        page(4),
+    ]);
+    let snap = m.snapshot(screen(&m)).unwrap();
+    assert!(m.wait_change(&snap, Duration::from_secs(5)).unwrap());
+    assert_eq!(*calls.lock().unwrap(), 7, "did not wait for the real change");
+}
+
+#[test]
 fn wait_change_compares_the_snapshot_rectangle_only() {
     // The page changes outside the 20x20 corner the snapshot was taken of.
     let (mut m, _) = snapshot_engine(vec![page(1), page(2)]);

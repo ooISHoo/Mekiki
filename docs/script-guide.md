@@ -284,6 +284,9 @@ loop {
 - `snap.wait_change(ms)` waits for a change, then keeps waiting until the movement stops before it
   returns `true`, so the next snapshot is never taken in the middle of a page-turn animation. It returns
   `false` if nothing changed in time.
+- If the area moves but stops on the same picture as the snapshot, that does not count as a change, and
+  the wait goes on. A closed popup fading out, or a button losing its hover highlight, never makes it
+  return `true`.
 - What is compared is **the same rectangle on the screen** where the snapshot was taken. If you move the
   window in between, the comparison is with whatever is at the old position now.
 - A change in only a few pixels, such as a blinking caret or a clock, does not count as a change.

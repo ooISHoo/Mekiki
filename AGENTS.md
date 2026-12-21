@@ -255,7 +255,7 @@ win.type_text("text without another click");
 | Assert | `expect(t).to_appear(ms)` `.to_vanish(ms)` `.to_have_count(3, ms)` — the timeout argument is required; `0` means the default |
 | Wait for UI | `expect(t).to_appear(ms)` returns the Match — act on it directly. For minutes-long waits, poll `while !t.exists() { sleep(2000) }` instead: the built-in retry scans every 333 ms and keeps the CPU/GPU busy |
 | Look without failing | `t.exists()` — returns a bool |
-| Did the screen change | `let snap = win.snapshot();` then `snap.changed()` (no wait) or `snap.wait_change(ms)` (waits for a change and for it to settle; `false` on timeout) — pixel comparison, works on pages with no text |
+| Did the screen change | `let snap = win.snapshot();` then `snap.changed()` (no wait) or `snap.wait_change(ms)` (waits until it settles on a different picture; `false` on timeout) — pixel comparison, works on pages with no text |
 | Read from the script | `win.read_text()` (OCR lines), `win.list_ui()` (what `ui_tree` shows), `win.read_value("ui:...")` (one ValuePattern), `clipboard()` / `set_clipboard(text)` |
 | Files | `write_file(path, text)` (replace), `append_file(path, text)` (no newline added), `read_file(path)` — UTF-8, relative to the base like every script path |
 

@@ -55,57 +55,69 @@ impl Mekiki {
         Ok(self.differs(&snapshot.luma, &current))
     }
 
-    /// Wait until the snapshot's rectangle differs from it, then until it
-    /// settles. `false` means it stayed the same for the whole `timeout`.
+    /// Wait until the snapshot's rectangle settles on a picture that differs
+    /// from it. `false` means it did not within `timeout`.
     ///
     /// Settling uses the stability check of [`crate::Actionability`]
     /// (`stable_frames` consecutive identical captures), so a page-turn
     /// animation has finished by the time this returns and the caller can take
-    /// the next snapshot straight away. If the area is still moving when the
-    /// timeout runs out, it returns `true` anyway: it did change.
+    /// the next snapshot straight away.
+    ///
+    /// A change that settles back on the snapshot's picture — a popup fading
+    /// out, a hover effect going away — is not a change: the wait goes on for
+    /// the rest of the timeout. If the area is still moving when the timeout
+    /// runs out, the result is whether the last capture differs from the
+    /// snapshot.
     ///
     /// The change is polled at `wait_scan_interval`. Paused time does not count
     /// against the timeout, and a stop request returns [`Error::Interrupted`].
     pub fn wait_change(&mut self, snapshot: &Snapshot, timeout: Duration) -> Result<bool> {
         let rect = snapshot.region.rect;
         let interval = self.settings.wait_scan_interval;
+        let cfg = self.settings.actionability;
         let mut deadline = Instant::now() + timeout;
 
-        let changed = loop {
-            deadline += self.checkpoint()?;
-            let current = self.capture.capture_rect(rect)?.to_luma_f32();
-            if self.differs(&snapshot.luma, &current) {
-                break current;
-            }
-            let Some(left) = deadline.checked_duration_since(Instant::now()) else {
-                return Ok(false);
+        loop {
+            // Wait for the area to leave the snapshot's picture.
+            let mut previous = loop {
+                deadline += self.checkpoint()?;
+                let current = self.capture.capture_rect(rect)?.to_luma_f32();
+                if self.differs(&snapshot.luma, &current) {
+                    break current;
+                }
+                let Some(left) = deadline.checked_duration_since(Instant::now()) else {
+                    return Ok(false);
+                };
+                std::thread::sleep(left.min(interval));
             };
-            std::thread::sleep(left.min(interval));
-        };
 
-        let cfg = self.settings.actionability;
-        let mut previous = changed;
-        let mut still = 0;
-        while still < cfg.stable_frames {
-            let Some(left) = deadline.checked_duration_since(Instant::now()) else {
-                break;
-            };
-            std::thread::sleep(left.min(cfg.stable_interval));
-            deadline += self.checkpoint()?;
-            let current = self.capture.capture_rect(rect)?.to_luma_f32();
-            if frames_match(
-                &previous,
-                &current,
-                cfg.stable_tolerance,
-                cfg.stable_max_changed_ratio,
-            ) {
-                still += 1;
-            } else {
-                still = 0;
+            // Then for it to settle.
+            let mut still = 0;
+            while still < cfg.stable_frames {
+                let Some(left) = deadline.checked_duration_since(Instant::now()) else {
+                    return Ok(self.differs(&snapshot.luma, &previous));
+                };
+                std::thread::sleep(left.min(cfg.stable_interval));
+                deadline += self.checkpoint()?;
+                let current = self.capture.capture_rect(rect)?.to_luma_f32();
+                if frames_match(
+                    &previous,
+                    &current,
+                    cfg.stable_tolerance,
+                    cfg.stable_max_changed_ratio,
+                ) {
+                    still += 1;
+                } else {
+                    still = 0;
+                }
+                previous = current;
             }
-            previous = current;
+
+            if self.differs(&snapshot.luma, &previous) {
+                return Ok(true);
+            }
+            // It moved and came back to where it was: not a change.
         }
-        Ok(true)
     }
 
     fn differs(&self, before: &[f32], after: &[f32]) -> bool {
