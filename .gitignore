@@ -31,3 +31,6 @@ __pycache__/
 
 # 個人のユーザーテスト（実アプリのキャプチャを含む。公開しない）
 /usertest/
+
+# Affinity Designer lock files
+*~lock~
