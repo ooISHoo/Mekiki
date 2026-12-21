@@ -65,7 +65,7 @@ jobs:
         shell: pwsh
         run: Get-ChildItem dist/installer -Recurse -File | Format-Table Name, Length
 
-      - uses: actions/upload-artifact@v5
+      - uses: actions/upload-artifact@v7
         with:
           name: mekiki-installers
           path: dist/installer/**
@@ -73,7 +73,7 @@ jobs:
 
       - name: Create the draft release
         if: startsWith(github.ref, 'refs/tags/')
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           draft: true
           generate_release_notes: true
